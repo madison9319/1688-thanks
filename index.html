@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>每日感恩祝福卡</title>
-<meta name="description" content="每天寫下 5 件感恩、5 件祝福，一鍵產生漂亮圖卡分享到 LINE。免費使用，不用註冊。">
+<meta name="description" content="每天寫下 5 件感恩、5 件祝福、3 件懺悔，一鍵產生漂亮圖卡分享到 LINE。免費使用，不用註冊。">
 <meta property="og:title" content="每日感恩祝福卡">
-<meta property="og:description" content="每天 5 件感恩＋5 件祝福，一鍵做成圖卡分享給親友。免費、不用註冊。">
+<meta property="og:description" content="每天 5 件感恩＋5 件祝福＋3 件懺悔，一鍵做成圖卡分享給親友。免費、不用註冊。">
 <meta name="theme-color" content="#f2efe6">
 <script>
 // 從 LINE 點開時，LINE 自己的瀏覽器不能分享圖片 → 加上 LINE 官方參數，自動改用手機的瀏覽器開啟
@@ -28,7 +28,7 @@
 <body>
 <header class="top">
   <h1>每日感恩祝福卡</h1>
-  <p>每天 5 件感恩、5 件祝福，幫自己的能量調頻</p>
+  <p>每天 5 件感恩、5 件祝福、3 件懺悔，幫自己的能量調頻</p>
 </header>
 
 <nav class="tabs">
@@ -59,10 +59,16 @@
       <button class="mini" data-fill="bless">💡 空白的都給我靈感</button>
     </div>
     <div id="blessRows" class="rows"></div>
+
+    <div class="sec-head">
+      <h2>🙇 懺悔</h2>
+      <button class="mini" data-fill="repent">💡 空白的都給我靈感</button>
+    </div>
+    <div id="repentRows" class="rows"></div>
     <p class="hint">寫 1 件就能做卡片，不一定要寫滿 5 件。內容會自動存在這支手機裡。</p>
     <div id="shareBox" class="share-box">
       <label class="check"><input type="checkbox" id="shareWall">
-        <span>把我選的感恩、祝福各 1 則（按 ⭐ 選）<b>匿名</b>放上「今天大家的感恩牆」</span></label>
+        <span>把我選的感恩、祝福、懺悔各 1 則（按 ⭐ 選）<b>匿名</b>放上「今天大家的感恩牆」</span></label>
       <div id="wallStatus" class="wall-status"></div>
     </div>
   </div>
@@ -112,6 +118,8 @@
     <ul id="wallThanks" class="wall-list"></ul>
     <h3>🌸 祝福</h3>
     <ul id="wallBless" class="wall-list"></ul>
+    <h3>🙇 懺悔</h3>
+    <ul id="wallRepent" class="wall-list"></ul>
   </div>
 
   <div class="panel">

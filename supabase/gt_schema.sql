@@ -5,7 +5,7 @@ create table if not exists gt_posts (
   id bigint generated always as identity primary key,
   vid text not null,                       -- 手機代號（隨機產生，不是個資，不會顯示）
   day date not null,                       -- 台灣日期
-  kind text not null check (kind in ('thanks', 'bless')),
+  kind text not null check (kind in ('thanks', 'bless', 'repent')),
   body text not null check (char_length(body) between 1 and 60),
   hidden boolean not null default false,   -- 後台隱藏
   created_at timestamptz not null default now(),

@@ -3,6 +3,10 @@
   const $ = s => document.querySelector(s);
   const KEY = 'gb_entries', PKEY = 'gb_profile';
   const N = 5;
+  // 三個區：感恩 5 件、祝福 5 件、懺悔 3 件
+  const KINDS = [['thanks', '感恩', 5], ['bless', '祝福', 5], ['repent', '懺悔', 3]];
+  const LEN = { thanks: 5, bless: 5, repent: 3 };
+  const STAR = { thanks: 'starT', bless: 'starB', repent: 'starR' };
   const WEEK = ['Sun.', 'Mon.', 'Tue.', 'Wed.', 'Thu.', 'Fri.', 'Sat.'];
   const SITE_URL = 'https://1688-thanks.vercel.app';
   const KEYCAP =['1️⃣', '2️⃣', '3️⃣', '4️⃣', '5️⃣'];
@@ -23,15 +27,15 @@
   const blank = s => ({
     name: profile.name, suffix: profile.suffix, mascot: profile.mascot, deco: defaultDeco(s),
     theme: profile.theme, weather: 'sun', font: profile.font,
-    thanks: Array(N).fill(''), bless: Array(N).fill(''),
+    thanks: Array(5).fill(''), bless: Array(5).fill(''), repent: Array(3).fill(''),
   });
-  const fix = arr => Array.from({ length: N }, (_, i) => (arr && arr[i]) || '');
+  const fix = (arr, n) => Array.from({ length: n }, (_, i) => (arr && arr[i]) || '');
   const getEntry = s => {
     const e = Object.assign(blank(s), entries[s] || {});
-    e.thanks = fix(e.thanks); e.bless = fix(e.bless);
+    KINDS.forEach(([k, , n]) => { e[k] = fix(e[k], n); });
     return e;
   };
-  const hasContent = e => !!e && [...(e.thanks || []), ...(e.bless || [])].some(t => t && t.trim());
+  const hasContent = e => !!e && [...(e.thanks || []), ...(e.bless || []), ...(e.repent || [])].some(t => t && t.trim());
 
   let cur = today();
   let E = getEntry(cur);
@@ -43,7 +47,7 @@
     schedulePublish();
   }
 
-  // ---------- 感恩牆（匿名，每人每天感恩、祝福各 1 則）----------
+  // ---------- 感恩牆（匿名，每人每天感恩、祝福、懺悔各 1 則）----------
   const vid = (() => {
     let v = localStorage.getItem('gb_vid');
     if (!/^[a-z0-9]{16}$/.test(v || '')) {
@@ -54,7 +58,7 @@
     return v;
   })();
   if (profile.share === undefined) profile.share = true; // 預設公開，可以取消
-  const starOf = kind => (kind === 'thanks' ? E.starT : E.starB) || 0;
+  const starOf = kind => E[STAR[kind]] || 0;
   // 選的那則是空的，就用第一則有寫的
   const pickOf = kind => {
     const arr = E[kind].map(s => (s || '').trim());
@@ -81,10 +85,11 @@
   }
   async function publish() {
     if (cur !== today()) return;
-    const body = { vid, day: today(), thanks: profile.share ? pickOf('thanks') : '', bless: profile.share ? pickOf('bless') : '' };
+    const body = { vid, day: today() };
+    KINDS.forEach(([k]) => { body[k] = profile.share ? pickOf(k) : ''; });
     const sig = JSON.stringify(body);
     const last = load('gb_wall_sent', {});
-    if (last.sig === sig) { if (profile.share && (body.thanks || body.bless)) wallMsg(last.msg || '✓ 已放上今天的感恩牆'); return; }
+    if (last.sig === sig) { if (profile.share && (body.thanks || body.bless || body.repent)) wallMsg(last.msg || '✓ 已放上今天的感恩牆'); return; }
     try {
       const r = await fetch('/api/wall', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: sig });
       const d = await r.json();
@@ -92,7 +97,7 @@
       let msg = '', warn = false;
       if (d.reason) { msg = `有一則沒有放上感恩牆：${d.reason}`; warn = true; }
       else if (!profile.share) msg = '不放上感恩牆，只存在這支手機';
-      else if (d.thanks === 'ok' || d.bless === 'ok') msg = '✓ 已放上今天的感恩牆（匿名）';
+      else if (d.thanks === 'ok' || d.bless === 'ok' || d.repent === 'ok') msg = '✓ 已放上今天的感恩牆（匿名）';
       wallMsg(msg, warn);
       if (d.ok) store('gb_wall_sent', { sig, msg });
     } catch { wallMsg('網路不穩，等一下會再試著放上感恩牆', true); }
@@ -113,10 +118,11 @@
       const d = await r.json();
       if (!r.ok) throw 0;
       $('#wallInfo').textContent = d.people
-        ? `今天已經有 ${d.people} 位朋友一起寫，顯示最新的 ${Math.max(d.thanks.length, d.bless.length)} 則（不顯示名字）`
+        ? `今天已經有 ${d.people} 位朋友一起寫，顯示最新的 ${Math.max(...KINDS.map(([k]) => (d[k] || []).length))} 則（不顯示名字）`
         : '今天還沒有人放上感恩牆，寫下你的第一則吧！';
-      for (const [kind, id] of [['thanks', '#wallThanks'], ['bless', '#wallBless']]) {
+      for (const [kind, id] of [['thanks', '#wallThanks'], ['bless', '#wallBless'], ['repent', '#wallRepent']]) {
         const ul = $(id); ul.innerHTML = '';
+        d[kind] = d[kind] || [];
         if (!d[kind].length) { const li = document.createElement('li'); li.className = 'empty'; li.textContent = '還沒有'; ul.appendChild(li); continue; }
         d[kind].forEach(p => {
           const li = document.createElement('li');
@@ -131,10 +137,10 @@
 
   // ---------- 表單 ----------
   function buildRows(kind) {
-    const box = $(kind === 'thanks' ? '#thanksRows' : '#blessRows');
+    const box = $('#' + kind + 'Rows');
     box.innerHTML = '';
-    const word = kind === 'thanks' ? '感恩' : '祝福';
-    for (let i = 0; i < N; i++) {
+    const [, word, n] = KINDS.find(k => k[0] === kind);
+    for (let i = 0; i < n; i++) {
       const row = document.createElement('div');
       row.className = 'row';
       row.innerHTML = `<span class="num">${i + 1}</span>
@@ -157,7 +163,7 @@
   }
 
   function pickIdea(kind, exclude) {
-    const pool = (kind === 'thanks' ? PHRASES.thanks : PHRASES.bless).filter(p => !exclude.includes(p));
+    const pool = PHRASES[kind].filter(p => !exclude.includes(p));
     return pool[Math.floor(Math.random() * pool.length)] || '';
   }
 
@@ -174,7 +180,7 @@
     if (b.dataset.star) {
       const kind = b.dataset.star, i = +b.dataset.i;
       if (!(E[kind][i] || '').trim()) return toast('這一行還沒寫，先寫好再按 ★');
-      if (kind === 'thanks') E.starT = i; else E.starB = i;
+      E[STAR[kind]] = i;
       renderShare(); commit();
       toast(`已選第 ${i + 1} 則放上感恩牆`);
     } else if (b.dataset.idea) {
@@ -186,7 +192,7 @@
       const kind = b.dataset.fill;
       let n = 0;
       E[kind].forEach((v, i) => { if (!v.trim()) { E[kind][i] = pickIdea(kind, E[kind]); n++; } });
-      if (!n) return toast('5 件都寫好了，想換可以按每行的 💡');
+      if (!n) return toast(`${LEN[kind]} 件都寫好了，想換可以按每行的 💡`);
       fillForm(); commit();
     } else if (b.dataset.pick) {
       const k = b.dataset.pick, v = b.dataset.val;
@@ -241,17 +247,19 @@
   async function render(e, cv) {
     const font = ART.fonts[e.font] || ART.fonts.kai;
     const th = ART.themes[e.theme] || ART.themes.dot;
-    const T = items(e.thanks), B = items(e.bless);
     const title = titleOf(e);
+    const all = KINDS.map(([k]) => items(e[k] || [])).flat().join('');
     if (font.web && document.fonts) {
-      try { await document.fonts.load(`40px "${font.web}"`, title + T.join('') + B.join('') + '感恩祝福'); } catch {}
+      try { await document.fonts.load(`40px "${font.web}"`, title + all + '感恩祝福懺悔'); } catch {}
     }
     const W = 1080, F = 42, LH = 66, TX = 168, MAXW = W - TX - 96;
     const ctx = cv.getContext('2d');
     ctx.font = `${F}px ${font.family}`;
     const sections = [];
-    if (T.length) sections.push({ label: '感恩', list: T.map(t => wrapText(ctx, t, MAXW)) });
-    if (B.length) sections.push({ label: '祝福', list: B.map(t => wrapText(ctx, t, MAXW)) });
+    KINDS.forEach(([k, label]) => {
+      const list = items(e[k] || []);
+      if (list.length) sections.push({ label, list: list.map(t => wrapText(ctx, t, MAXW)) });
+    });
 
     const TOP = 500;
     let h = TOP;
@@ -366,9 +374,10 @@
   function textVersion(e) {
     const d = parseDate(cur);
     const out = [`${WEEK[d.getDay()]} ${pad(d.getMonth() + 1)}.${pad(d.getDate())}`, titleOf(e)];
-    const T = items(e.thanks), B = items(e.bless);
-    if (T.length) out.push('', '感恩', ...T.map((t, i) => KEYCAP[i] + t));
-    if (B.length) out.push('', '祝福', ...B.map((t, i) => KEYCAP[i] + t));
+    KINDS.forEach(([k, label]) => {
+      const list = items(e[k] || []);
+      if (list.length) out.push('', label, ...list.map((t, i) => KEYCAP[i] + t));
+    });
     out.push('', '🌿 一起來寫每日感恩祝福卡', SITE_URL);
     return out.join('\n');
   }
@@ -472,7 +481,7 @@
   }
 
   // ---------- 開始 ----------
-  buildRows('thanks'); buildRows('bless');
+  KINDS.forEach(([k]) => buildRows(k));
   fillForm();
   if (hasContent(E)) schedulePublish();
   if (document.fonts) document.fonts.ready.then(schedulePreview);
