@@ -4,7 +4,8 @@
   const KEY = 'gb_entries', PKEY = 'gb_profile';
   const N = 5;
   const WEEK = ['Sun.', 'Mon.', 'Tue.', 'Wed.', 'Thu.', 'Fri.', 'Sat.'];
-  const KEYCAP = ['1️⃣', '2️⃣', '3️⃣', '4️⃣', '5️⃣'];
+  const SITE_URL = 'https://1688-thanks.vercel.app';
+  const KEYCAP =['1️⃣', '2️⃣', '3️⃣', '4️⃣', '5️⃣'];
 
   const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch { return d; } };
   const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { toast('手機空間不足，存不進去'); } };
@@ -251,8 +252,12 @@
   $('#closeModal').addEventListener('click', () => { $('#modal').hidden = true; });
   $('#modal').addEventListener('click', ev => { if (ev.target.id === 'modal') $('#modal').hidden = true; });
   $('#shareBtn').addEventListener('click', async () => {
-    try { await navigator.share({ files: [new File([lastBlob], fileName(), { type: 'image/png' })] }); }
-    catch (err) {
+    const file = new File([lastBlob], fileName(), { type: 'image/png' });
+    try {
+      // 圖片＋網址一起分享；有些手機帶文字會失敗，就只分享圖片
+      try { await navigator.share({ files: [file], text: '🌿 一起來寫每日感恩祝福卡 ' + SITE_URL }); }
+      catch (err) { if (err.name === 'AbortError') throw err; await navigator.share({ files: [file] }); }
+    } catch (err) {
       if (err.name !== 'AbortError') { $('#shareHelp').hidden = false; toast('沒辦法直接分享，請照下面的步驟傳'); }
     }
   });
@@ -269,6 +274,7 @@
     const T = items(e.thanks), B = items(e.bless);
     if (T.length) out.push('', '感恩', ...T.map((t, i) => KEYCAP[i] + t));
     if (B.length) out.push('', '祝福', ...B.map((t, i) => KEYCAP[i] + t));
+    out.push('', '🌿 一起來寫每日感恩祝福卡', SITE_URL);
     return out.join('\n');
   }
   $('#copyBtn').addEventListener('click', async () => {
