@@ -1,0 +1,372 @@
+// 每日感恩祝福卡：資料全部存在使用者自己的瀏覽器（localStorage），不上傳任何地方
+(() => {
+  const $ = s => document.querySelector(s);
+  const KEY = 'gb_entries', PKEY = 'gb_profile';
+  const N = 5;
+  const WEEK = ['Sun.', 'Mon.', 'Tue.', 'Wed.', 'Thu.', 'Fri.', 'Sat.'];
+  const KEYCAP = ['1️⃣', '2️⃣', '3️⃣', '4️⃣', '5️⃣'];
+
+  const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch { return d; } };
+  const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { toast('手機空間不足，存不進去'); } };
+
+  const pad = n => String(n).padStart(2, '0');
+  const dateStr = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const parseDate = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+  const today = () => dateStr();
+
+  let entries = load(KEY, {});
+  const profile = Object.assign({ name: '', suffix: '的能量調頻事件簿', mascot: 'stone', theme: 'dot', font: 'kai' }, load(PKEY, {}));
+
+  // 節日自動裝飾：12 月聖誕帽、1～2 月新年福
+  const defaultDeco = s => { const m = parseDate(s).getMonth() + 1; return m === 12 ? 'santa' : (m <= 2 ? 'fu' : 'none'); };
+  const blank = s => ({
+    name: profile.name, suffix: profile.suffix, mascot: profile.mascot, deco: defaultDeco(s),
+    theme: profile.theme, weather: 'sun', font: profile.font,
+    thanks: Array(N).fill(''), bless: Array(N).fill(''),
+  });
+  const fix = arr => Array.from({ length: N }, (_, i) => (arr && arr[i]) || '');
+  const getEntry = s => {
+    const e = Object.assign(blank(s), entries[s] || {});
+    e.thanks = fix(e.thanks); e.bless = fix(e.bless);
+    return e;
+  };
+  const hasContent = e => !!e && [...(e.thanks || []), ...(e.bless || [])].some(t => t && t.trim());
+
+  let cur = today();
+  let E = getEntry(cur);
+
+  function commit() {
+    if (hasContent(E)) { E.updated = Date.now(); entries[cur] = E; } else delete entries[cur];
+    store(KEY, entries);
+    schedulePreview();
+  }
+
+  // ---------- 表單 ----------
+  function buildRows(kind) {
+    const box = $(kind === 'thanks' ? '#thanksRows' : '#blessRows');
+    box.innerHTML = '';
+    const word = kind === 'thanks' ? '感恩' : '祝福';
+    for (let i = 0; i < N; i++) {
+      const row = document.createElement('div');
+      row.className = 'row';
+      row.innerHTML = `<span class="num">${i + 1}</span>
+        <input maxlength="40" placeholder="${word}……" data-kind="${kind}" data-i="${i}">
+        <button class="icon-btn" title="給我靈感" data-idea="${kind}" data-i="${i}">💡</button>`;
+      box.appendChild(row);
+    }
+  }
+  function fillForm() {
+    $('#name').value = E.name || '';
+    $('#suffix').value = E.suffix || '';
+    document.querySelectorAll('.row input').forEach(inp => { inp.value = E[inp.dataset.kind][inp.dataset.i] || ''; });
+    const isToday = cur === today();
+    $('#editBanner').hidden = isToday;
+    if (!isToday) { const d = parseDate(cur); $('#editDate').textContent = `${d.getMonth() + 1}/${d.getDate()}（${'日一二三四五六'[d.getDay()]}）`; }
+    renderPickers();
+    schedulePreview();
+  }
+
+  function pickIdea(kind, exclude) {
+    const pool = (kind === 'thanks' ? PHRASES.thanks : PHRASES.bless).filter(p => !exclude.includes(p));
+    return pool[Math.floor(Math.random() * pool.length)] || '';
+  }
+
+  document.addEventListener('input', ev => {
+    const t = ev.target;
+    if (t.dataset.kind) { E[t.dataset.kind][t.dataset.i] = t.value; commit(); }
+    else if (t.id === 'name') { E.name = t.value.trim(); profile.name = E.name; store(PKEY, profile); commit(); }
+    else if (t.id === 'suffix') { E.suffix = t.value; profile.suffix = t.value; store(PKEY, profile); commit(); }
+  });
+
+  document.addEventListener('click', ev => {
+    const b = ev.target.closest('button');
+    if (!b) return;
+    if (b.dataset.idea) {
+      const kind = b.dataset.idea, i = +b.dataset.i;
+      E[kind][i] = pickIdea(kind, E[kind]);
+      document.querySelector(`.row input[data-kind="${kind}"][data-i="${i}"]`).value = E[kind][i];
+      commit();
+    } else if (b.dataset.fill) {
+      const kind = b.dataset.fill;
+      let n = 0;
+      E[kind].forEach((v, i) => { if (!v.trim()) { E[kind][i] = pickIdea(kind, E[kind]); n++; } });
+      if (!n) return toast('5 件都寫好了，想換可以按每行的 💡');
+      fillForm(); commit();
+    } else if (b.dataset.pick) {
+      const k = b.dataset.pick, v = b.dataset.val;
+      E[k] = v;
+      if (['mascot', 'theme', 'font'].includes(k)) { profile[k] = v; store(PKEY, profile); }
+      renderPickers(); commit();
+    }
+  });
+
+  // ---------- 樣式選擇 ----------
+  function renderPickers() {
+    const opt = (k, v, inner, label) =>
+      `<button class="opt ${E[k] === v ? 'on' : ''}" data-pick="${k}" data-val="${v}">${inner}<span>${label}</span></button>`;
+    const svgThumb = svg => `<img class="thumb" alt="" src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}">`;
+    $('#pickMascot').innerHTML = Object.entries(ART.mascots).map(([k, m]) => opt('mascot', k, svgThumb(ART.mascotSvg(k, E.deco)), m.name)).join('');
+    $('#pickDeco').innerHTML = Object.entries(ART.decos).map(([k, d]) => opt('deco', k, svgThumb(ART.mascotSvg(E.mascot, k)), d.name)).join('');
+    $('#pickWeather').innerHTML = Object.entries(ART.weathers).map(([k, w]) => opt('weather', k, svgThumb(ART.weatherSvg(k)), w.name)).join('');
+    $('#pickTheme').innerHTML = Object.entries(ART.themes).map(([k, t]) =>
+      opt('theme', k, `<span class="swatch" style="background:${t.bg} radial-gradient(${t.dot} 1.5px, transparent 2px) 0 0/8px 8px"></span>`, t.name)).join('');
+    $('#pickFont').innerHTML = Object.entries(ART.fonts).map(([k, f]) =>
+      opt('font', k, `<span style="font-family:${f.family.replace(/"/g, "'")};font-size:20px">感恩</span>`, f.name)).join('');
+  }
+
+  // ---------- 畫圖卡 ----------
+  const imgCache = {};
+  function svgImg(svg) {
+    if (imgCache[svg]) return imgCache[svg];
+    return (imgCache[svg] = new Promise(r => {
+      const i = new Image();
+      i.onload = () => r(i); i.onerror = () => r(null);
+      i.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+    }));
+  }
+  const items = arr => arr.map(s => (s || '').trim()).filter(Boolean);
+  const titleOf = e => `${e.name || '我'}${e.suffix || ''}`;
+
+  function wrapText(ctx, text, maxW) {
+    const lines = []; let line = '';
+    for (const ch of text) {
+      if (ctx.measureText(line + ch).width > maxW && line) { lines.push(line); line = ch; }
+      else line += ch;
+    }
+    if (line) lines.push(line);
+    return lines;
+  }
+  function roundRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+  }
+
+  async function render(e, cv) {
+    const font = ART.fonts[e.font] || ART.fonts.kai;
+    const th = ART.themes[e.theme] || ART.themes.dot;
+    const T = items(e.thanks), B = items(e.bless);
+    const title = titleOf(e);
+    if (font.web && document.fonts) {
+      try { await document.fonts.load(`40px "${font.web}"`, title + T.join('') + B.join('') + '感恩祝福'); } catch {}
+    }
+    const W = 1080, F = 42, LH = 66, TX = 168, MAXW = W - TX - 96;
+    const ctx = cv.getContext('2d');
+    ctx.font = `${F}px ${font.family}`;
+    const sections = [];
+    if (T.length) sections.push({ label: '感恩', list: T.map(t => wrapText(ctx, t, MAXW)) });
+    if (B.length) sections.push({ label: '祝福', list: B.map(t => wrapText(ctx, t, MAXW)) });
+
+    const TOP = 500;
+    let h = TOP;
+    sections.forEach((s, si) => { h += 72; s.list.forEach(ls => { h += ls.length * LH + 10; }); if (si < sections.length - 1) h += 44; });
+    if (!sections.length) h += 120;
+    const H = h + 100;
+
+    cv.width = W; cv.height = H;
+    // 底色＋點點
+    ctx.fillStyle = th.bg; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = th.dot;
+    for (let y = 22; y < H; y += 44) for (let x = 22; x < W; x += 44) { ctx.beginPath(); ctx.arc(x, y, 3, 0, 7); ctx.fill(); }
+    // 外框
+    ctx.strokeStyle = th.border; ctx.lineWidth = 5; ctx.strokeRect(34, 34, W - 68, H - 68);
+
+    // 日期
+    const d = parseDate(cur === e._date ? cur : (e._date || cur));
+    ctx.fillStyle = '#2f2f2f'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = `44px Arial, sans-serif`;
+    ctx.fillText(WEEK[d.getDay()], 178, 118);
+    ctx.fillRect(98, 156, 160, 3);
+    ctx.fillText(`${pad(d.getMonth() + 1)}.${pad(d.getDate())}`, 178, 200);
+
+    // 天氣、頭像
+    const [wImg, mImg] = await Promise.all([svgImg(ART.weatherSvg(e.weather)), svgImg(ART.mascotSvg(e.mascot, e.deco))]);
+    if (wImg && e.weather !== 'none') ctx.drawImage(wImg, 900, 100, 92, 92);
+    if (mImg) ctx.drawImage(mImg, 400, 64, 280, 280);
+
+    // 標題＋螢光筆
+    ctx.font = `48px ${font.family}`;
+    const tw = Math.min(ctx.measureText(title).width, W - 200);
+    const hx = W / 2 - tw / 2 - 34, hw = tw + 68;
+    ctx.fillStyle = th.hl; roundRect(ctx, hx, 414, hw, 34, 6); ctx.fill();
+    ctx.fillStyle = th.hlEdge; roundRect(ctx, hx - 2, 410, 14, 40, 6); ctx.fill();
+    ctx.fillStyle = '#2f2f2f'; ctx.fillText(title, W / 2, 410, W - 200);
+
+    // 感恩／祝福內容
+    let y = TOP;
+    ctx.textAlign = 'left';
+    sections.forEach((s, si) => {
+      ctx.font = `42px ${font.family}`; ctx.fillStyle = '#3a3a3a';
+      ctx.fillText(s.label, 96, y + 30);
+      y += 72;
+      s.list.forEach((ls, i) => {
+        // 藍色數字方塊
+        const g = ctx.createLinearGradient(0, y + 8, 0, y + 58);
+        g.addColorStop(0, '#72b0f2'); g.addColorStop(1, '#3a7bd0');
+        ctx.fillStyle = g; roundRect(ctx, 96, y + 9, 52, 52, 9); ctx.fill();
+        ctx.fillStyle = '#fff'; ctx.font = 'bold 36px Arial, sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText(String(i + 1), 122, y + 37);
+        ctx.textAlign = 'left'; ctx.fillStyle = '#2f2f2f'; ctx.font = `${F}px ${font.family}`;
+        ls.forEach((ln, li) => ctx.fillText(ln, TX, y + 35 + li * LH));
+        y += ls.length * LH + 10;
+      });
+      if (si < sections.length - 1) y += 44;
+    });
+    if (!sections.length) {
+      ctx.textAlign = 'center'; ctx.fillStyle = '#9a948a'; ctx.font = `38px ${font.family}`;
+      ctx.fillText('在上面寫下今天的感恩與祝福吧 ✍', W / 2, y + 60);
+    }
+    // 小落款
+    ctx.textAlign = 'right'; ctx.fillStyle = '#a7a196'; ctx.font = `24px ${font.family}`;
+    ctx.fillText('每日感恩祝福卡', W - 64, H - 64);
+  }
+
+  let pv = 0;
+  function schedulePreview() {
+    clearTimeout(pv);
+    pv = setTimeout(() => render(Object.assign({ _date: cur }, E), $('#preview')), 250);
+  }
+
+  // ---------- 圖卡、分享、文字版 ----------
+  let lastBlob = null;
+  const fileName = () => `感恩祝福卡-${cur}.png`;
+  $('#makeBtn').addEventListener('click', async () => {
+    if (!hasContent(E)) return toast('先寫至少 1 件感恩或祝福喔');
+    const cv = document.createElement('canvas');
+    await render(Object.assign({ _date: cur }, E), cv);
+    lastBlob = await new Promise(r => cv.toBlob(r, 'image/png'));
+    const img = $('#cardImg');
+    if (img.src) URL.revokeObjectURL(img.src);
+    img.src = URL.createObjectURL(lastBlob);
+    const file = new File([lastBlob], fileName(), { type: 'image/png' });
+    $('#shareBtn').hidden = !(navigator.canShare && navigator.canShare({ files: [file] }));
+    $('#modal').hidden = false;
+  });
+  $('#closeModal').addEventListener('click', () => { $('#modal').hidden = true; });
+  $('#modal').addEventListener('click', ev => { if (ev.target.id === 'modal') $('#modal').hidden = true; });
+  $('#shareBtn').addEventListener('click', async () => {
+    try { await navigator.share({ files: [new File([lastBlob], fileName(), { type: 'image/png' })] }); }
+    catch (err) { if (err.name !== 'AbortError') toast('這個瀏覽器不能直接分享，請長按圖片儲存'); }
+  });
+  $('#downloadBtn').addEventListener('click', () => {
+    const a = document.createElement('a');
+    a.href = $('#cardImg').src; a.download = fileName();
+    document.body.appendChild(a); a.click(); a.remove();
+    toast('已存檔；如果沒反應，請長按圖片儲存');
+  });
+
+  function textVersion(e) {
+    const d = parseDate(cur);
+    const out = [`${WEEK[d.getDay()]} ${pad(d.getMonth() + 1)}.${pad(d.getDate())}`, titleOf(e)];
+    const T = items(e.thanks), B = items(e.bless);
+    if (T.length) out.push('', '感恩', ...T.map((t, i) => KEYCAP[i] + t));
+    if (B.length) out.push('', '祝福', ...B.map((t, i) => KEYCAP[i] + t));
+    return out.join('\n');
+  }
+  $('#copyBtn').addEventListener('click', async () => {
+    if (!hasContent(E)) return toast('先寫至少 1 件感恩或祝福喔');
+    const text = textVersion(E);
+    try { await navigator.clipboard.writeText(text); }
+    catch {
+      const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta);
+      ta.select(); document.execCommand('copy'); ta.remove();
+    }
+    toast('已複製，可以貼到 LINE 了');
+  });
+
+  // ---------- 分頁 ----------
+  function showTab(name) {
+    document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.dataset.tab === name));
+    $('#write').hidden = name !== 'write';
+    $('#history').hidden = name !== 'history';
+    if (name === 'history') renderHistory();
+    window.scrollTo(0, 0);
+  }
+  document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => {
+    if (t.dataset.tab === 'write' && cur !== today()) openDate(today());
+    showTab(t.dataset.tab);
+  }));
+  function openDate(s) { cur = s; E = getEntry(s); fillForm(); }
+  $('#backToday').addEventListener('click', () => openDate(today()));
+
+  // ---------- 紀錄 ----------
+  let calMonth = (() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); })();
+  function streak() {
+    const d = new Date();
+    if (!hasContent(entries[dateStr(d)])) d.setDate(d.getDate() - 1);
+    let n = 0;
+    while (hasContent(entries[dateStr(d)])) { n++; d.setDate(d.getDate() - 1); }
+    return n;
+  }
+  function renderHistory() {
+    const written = Object.keys(entries).filter(k => hasContent(entries[k]));
+    const y = calMonth.getFullYear(), m = calMonth.getMonth();
+    const prefix = `${y}-${pad(m + 1)}-`;
+    $('#streak').textContent = streak();
+    $('#total').textContent = written.length;
+    $('#monthCount').textContent = written.filter(k => k.startsWith(prefix)).length;
+    $('#calTitle').textContent = `${y} 年 ${m + 1} 月`;
+    const t = today();
+    const first = new Date(y, m, 1).getDay(), days = new Date(y, m + 1, 0).getDate();
+    let html = '日一二三四五六'.split('').map(w => `<div class="wd">${w}</div>`).join('');
+    for (let i = 0; i < first; i++) html += '<div class="blank"></div>';
+    for (let dd = 1; dd <= days; dd++) {
+      const s = prefix + pad(dd);
+      const cls = ['d', hasContent(entries[s]) ? 'has' : '', s === t ? 'today' : ''].join(' ');
+      html += `<button class="${cls}" data-date="${s}" ${s > t ? 'disabled' : ''}>${dd}</button>`;
+    }
+    $('#cal').innerHTML = html;
+    $('#nextMonth').disabled = new Date(y, m + 1, 1) > new Date();
+  }
+  $('#cal').addEventListener('click', ev => {
+    const b = ev.target.closest('button[data-date]');
+    if (!b) return;
+    openDate(b.dataset.date);
+    showTab('write');
+  });
+  $('#prevMonth').addEventListener('click', () => { calMonth = new Date(calMonth.getFullYear(), calMonth.getMonth() - 1, 1); renderHistory(); });
+  $('#nextMonth').addEventListener('click', () => { calMonth = new Date(calMonth.getFullYear(), calMonth.getMonth() + 1, 1); renderHistory(); });
+
+  // ---------- 備份 ----------
+  $('#exportBtn').addEventListener('click', () => {
+    const blob = new Blob([JSON.stringify({ app: 'gratitude-card', version: 1, profile, entries }, null, 1)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = `感恩祝福卡備份-${today()}.json`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  });
+  $('#importFile').addEventListener('change', async ev => {
+    const f = ev.target.files[0];
+    ev.target.value = '';
+    if (!f) return;
+    try {
+      const data = JSON.parse(await f.text());
+      if (!data || typeof data.entries !== 'object') throw 0;
+      let n = 0;
+      for (const [k, v] of Object.entries(data.entries)) {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(k) || !hasContent(v)) continue;
+        // 同一天兩邊都有，留比較新的
+        if (!entries[k] || (v.updated || 0) > (entries[k].updated || 0)) { entries[k] = v; n++; }
+      }
+      store(KEY, entries);
+      E = getEntry(cur); fillForm(); renderHistory();
+      toast(`已讀回 ${n} 天的紀錄`);
+    } catch { toast('這個檔案看不懂，請選感恩祝福卡的備份檔'); }
+  });
+
+  // ---------- 小提示 ----------
+  let tt = 0;
+  function toast(msg) {
+    const el = $('#toast'); el.textContent = msg; el.hidden = false;
+    clearTimeout(tt); tt = setTimeout(() => { el.hidden = true; }, 2600);
+  }
+
+  // ---------- 開始 ----------
+  buildRows('thanks'); buildRows('bless');
+  fillForm();
+  if (document.fonts) document.fonts.ready.then(schedulePreview);
+  // 半夜跨日後回到頁面，自動換成新的一天
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && $('#editBanner').hidden && cur !== today()) openDate(today());
+  });
+})();

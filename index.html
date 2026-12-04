@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>每日感恩祝福卡</title>
+<meta name="description" content="每天寫下 5 件感恩、5 件祝福，一鍵產生漂亮圖卡分享到 LINE。免費使用，不用註冊。">
+<meta property="og:title" content="每日感恩祝福卡">
+<meta property="og:description" content="每天 5 件感恩＋5 件祝福，一鍵做成圖卡分享給親友。免費、不用註冊。">
+<meta name="theme-color" content="#f2efe6">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=LXGW+WenKai+TC&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <h1>每日感恩祝福卡</h1>
+  <p>每天 5 件感恩、5 件祝福，幫自己的能量調頻</p>
+</header>
+
+<nav class="tabs">
+  <button class="tab on" data-tab="write">✍️ 寫卡片</button>
+  <button class="tab" data-tab="history">📅 我的紀錄</button>
+</nav>
+
+<main>
+<section id="write">
+  <div id="editBanner" class="banner" hidden>
+    正在編輯 <b id="editDate"></b> 的卡片
+    <button id="backToday" class="mini">回到今天</button>
+  </div>
+
+  <div class="panel">
+    <label class="field">我的名字
+      <input id="name" maxlength="12" placeholder="例如：小美" autocomplete="off">
+    </label>
+
+    <div class="sec-head">
+      <h2>🙏 感恩</h2>
+      <button class="mini" data-fill="thanks">💡 空白的都給我靈感</button>
+    </div>
+    <div id="thanksRows" class="rows"></div>
+
+    <div class="sec-head">
+      <h2>🌸 祝福</h2>
+      <button class="mini" data-fill="bless">💡 空白的都給我靈感</button>
+    </div>
+    <div id="blessRows" class="rows"></div>
+    <p class="hint">寫 1 件就能做卡片，不一定要寫滿 5 件。內容會自動存在這支手機裡。</p>
+  </div>
+
+  <details class="panel style" id="stylePanel">
+    <summary>🎨 換卡片樣式</summary>
+    <div class="pick-label">頭像</div>
+    <div class="picker" id="pickMascot"></div>
+    <div class="pick-label">頭像裝飾</div>
+    <div class="picker" id="pickDeco"></div>
+    <div class="pick-label">今天天氣</div>
+    <div class="picker" id="pickWeather"></div>
+    <div class="pick-label">底色</div>
+    <div class="picker" id="pickTheme"></div>
+    <div class="pick-label">字體</div>
+    <div class="picker" id="pickFont"></div>
+    <label class="field">卡片標題（名字後面接的字）
+      <input id="suffix" maxlength="14" placeholder="的能量調頻事件簿">
+    </label>
+  </details>
+
+  <div class="preview-wrap">
+    <div class="pick-label center">卡片預覽</div>
+    <canvas id="preview"></canvas>
+  </div>
+
+  <div class="actions">
+    <button id="makeBtn" class="big">✨ 做成圖卡・分享</button>
+    <button id="copyBtn" class="big ghost">📋 複製文字版</button>
+  </div>
+</section>
+
+<section id="history" hidden>
+  <div class="stats">
+    <div class="stat"><b id="streak">0</b><span>連續天數</span></div>
+    <div class="stat"><b id="total">0</b><span>總共寫了</span></div>
+    <div class="stat"><b id="monthCount">0</b><span>本月寫了</span></div>
+  </div>
+
+  <div class="panel">
+    <div class="cal-head">
+      <button class="mini" id="prevMonth">‹ 上個月</button>
+      <b id="calTitle"></b>
+      <button class="mini" id="nextMonth">下個月 ›</button>
+    </div>
+    <div class="cal" id="cal"></div>
+    <p class="hint">有愛心的日子是有寫的。點日期可以看當天的卡片，也可以補寫。</p>
+  </div>
+
+  <div class="panel">
+    <h2>💾 備份紀錄</h2>
+    <p class="hint">紀錄只存在這支手機的瀏覽器裡。換手機、清除瀏覽器資料之前，記得先備份。</p>
+    <div class="actions">
+      <button id="exportBtn" class="big ghost">⬇️ 下載備份檔</button>
+      <label class="big ghost file-btn">⬆️ 讀回備份檔<input type="file" id="importFile" accept=".json,application/json" hidden></label>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer class="foot">免費使用・不用註冊・願每天都充滿感恩與祝福 🌿</footer>
+
+<div id="modal" class="modal" hidden>
+  <div class="modal-box">
+    <button class="close" id="closeModal" aria-label="關閉">✕</button>
+    <p class="hint center">手機可以<b>長按圖片</b>儲存或分享</p>
+    <img id="cardImg" alt="感恩祝福卡">
+    <div class="actions">
+      <button id="shareBtn" class="big">📤 分享給朋友</button>
+      <button id="downloadBtn" class="big ghost">⬇️ 存到手機</button>
+    </div>
+  </div>
+</div>
+<div id="toast" class="toast" hidden></div>
+
+<script src="phrases.js"></script>
+<script src="art.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
