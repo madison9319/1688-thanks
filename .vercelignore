@@ -1,1 +1,4 @@
 serve.cjs
+supabase/
+.env
+local-data.json

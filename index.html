@@ -60,6 +60,11 @@
     </div>
     <div id="blessRows" class="rows"></div>
     <p class="hint">寫 1 件就能做卡片，不一定要寫滿 5 件。內容會自動存在這支手機裡。</p>
+    <div id="shareBox" class="share-box">
+      <label class="check"><input type="checkbox" id="shareWall">
+        <span>把我選的感恩、祝福各 1 則（按 ⭐ 選）<b>匿名</b>放上「今天大家的感恩牆」</span></label>
+      <div id="wallStatus" class="wall-status"></div>
+    </div>
   </div>
 
   <details class="panel style" id="stylePanel">
@@ -95,6 +100,18 @@
     <div class="stat"><b id="streak">0</b><span>連續天數</span></div>
     <div class="stat"><b id="total">0</b><span>總共寫了</span></div>
     <div class="stat"><b id="monthCount">0</b><span>本月寫了</span></div>
+  </div>
+
+  <div class="panel wall">
+    <div class="sec-head" style="margin-top:0">
+      <h2>🌿 今天大家的感恩與祝福</h2>
+      <button class="mini" id="wallRefresh">重新整理</button>
+    </div>
+    <p class="hint" id="wallInfo">讀取中……</p>
+    <h3>🙏 感恩</h3>
+    <ul id="wallThanks" class="wall-list"></ul>
+    <h3>🌸 祝福</h3>
+    <ul id="wallBless" class="wall-list"></ul>
   </div>
 
   <div class="panel">

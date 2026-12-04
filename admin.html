@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>感恩牆管理</title>
+<link rel="stylesheet" href="style.css">
+<style>
+  .adm-row { display: flex; gap: 8px; align-items: center; background: #fff; border: 1.5px solid var(--line); border-radius: 12px; padding: 8px 10px; margin-bottom: 8px; }
+  .adm-row.off { opacity: .5; background: #f3f0ea; }
+  .adm-row .txt { flex: 1; min-width: 0; }
+  .adm-row .meta { font-size: 12px; color: var(--soft); }
+  .tag { font-size: 12px; padding: 1px 8px; border-radius: 999px; background: #e8f1fb; color: #3a6fb0; white-space: nowrap; }
+  .tag.b { background: #fde9ef; color: #b0476b; }
+  .bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+  .bar input[type=date] { padding: 7px 10px; border: 1.5px solid var(--line); border-radius: 10px; font-size: 16px; }
+</style>
+</head>
+<body>
+<header class="top"><h1>感恩牆管理</h1><p>隱藏不適當的內容；封鎖後，那支手機以後不能再上牆</p></header>
+<main>
+  <div class="panel" id="loginBox">
+    <label class="field">管理密碼<input type="password" id="pw" autocomplete="current-password"></label>
+    <div class="actions" style="margin-top:12px"><button class="big" id="loginBtn">登入</button></div>
+    <p class="hint" id="loginMsg"></p>
+  </div>
+  <div id="mainBox" hidden>
+    <div class="bar">
+      <input type="date" id="day">
+      <button class="mini" id="reload">重新整理</button>
+      <span class="hint" id="summary" style="margin:0"></span>
+    </div>
+    <div id="list"></div>
+  </div>
+</main>
+<div id="toast" class="toast" hidden></div>
+<script>
+(() => {
+  const $ = s => document.querySelector(s);
+  let pw = sessionStorage.getItem('gt_admin') || '';
+  const api = async (method, q, body) => {
+    const r = await fetch('/api/admin' + (q || ''), { method, headers: { 'x-admin-password': pw, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+    if (r.status === 401) { sessionStorage.removeItem('gt_admin'); throw new Error('密碼錯誤'); }
+    if (!r.ok) throw new Error('讀取失敗');
+    return r.json();
+  };
+  const toast = m => { const t = $('#toast'); t.textContent = m; t.hidden = false; setTimeout(() => { t.hidden = true; }, 2200); };
+  const fmt = iso => new Date(iso).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' });
+
+  async function load() {
+    const d = await api('GET', $('#day').value ? '?day=' + $('#day').value : '');
+    if (!$('#day').value) $('#day').value = d.day;
+    $('#day').max = d.today;
+    const people = new Set(d.rows.map(r => r.who)).size;
+    const hid = d.rows.filter(r => r.hidden).length;
+    $('#summary').textContent = `${people} 位、${d.rows.length} 則${hid ? `（已隱藏 ${hid}）` : ''}`;
+    const list = $('#list'); list.innerHTML = '';
+    if (!d.rows.length) list.innerHTML = '<p class="hint center">這天沒有人放上感恩牆</p>';
+    d.rows.forEach(r => {
+      const row = document.createElement('div');
+      row.className = 'adm-row' + (r.hidden ? ' off' : '');
+      row.innerHTML = `<span class="tag ${r.kind === 'bless' ? 'b' : ''}">${r.kind === 'bless' ? '祝福' : '感恩'}</span>
+        <div class="txt"><div class="body"></div><div class="meta">${fmt(r.at)}・手機 ${r.who}</div></div>
+        <button class="mini" data-act="${r.hidden ? 'show' : 'hide'}" data-id="${r.id}">${r.hidden ? '恢復' : '隱藏'}</button>
+        <button class="mini" data-act="ban" data-id="${r.id}">封鎖</button>`;
+      row.querySelector('.body').textContent = r.body;
+      list.appendChild(row);
+    });
+  }
+  async function login() {
+    pw = $('#pw').value || pw;
+    try { await load(); sessionStorage.setItem('gt_admin', pw); $('#loginBox').hidden = true; $('#mainBox').hidden = false; }
+    catch (e) { $('#loginMsg').textContent = e.message; }
+  }
+  $('#loginBtn').addEventListener('click', login);
+  $('#pw').addEventListener('keydown', e => { if (e.key === 'Enter') login(); });
+  $('#day').addEventListener('change', () => load().catch(e => toast(e.message)));
+  $('#reload').addEventListener('click', () => load().catch(e => toast(e.message)));
+  $('#list').addEventListener('click', async ev => {
+    const b = ev.target.closest('button[data-act]');
+    if (!b) return;
+    if (b.dataset.act === 'ban' && !confirm('封鎖這支手機？它寫過的全部會隱藏，以後也不能再上牆。')) return;
+    try { await api('POST', '', { action: b.dataset.act, id: +b.dataset.id, day: $('#day').value }); await load(); toast('已更新'); }
+    catch (e) { toast(e.message); }
+  });
+  if (pw) login();
+})();
+</script>
+</body>
+</html>

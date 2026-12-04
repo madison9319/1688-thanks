@@ -40,7 +40,94 @@
     if (hasContent(E)) { E.updated = Date.now(); entries[cur] = E; } else delete entries[cur];
     store(KEY, entries);
     schedulePreview();
+    schedulePublish();
   }
+
+  // ---------- 感恩牆（匿名，每人每天感恩、祝福各 1 則）----------
+  const vid = (() => {
+    let v = localStorage.getItem('gb_vid');
+    if (!/^[a-z0-9]{16}$/.test(v || '')) {
+      const a = new Uint8Array(16); crypto.getRandomValues(a);
+      v = Array.from(a, n => 'abcdefghijklmnopqrstuvwxyz0123456789'[n % 36]).join('');
+      try { localStorage.setItem('gb_vid', v); } catch {}
+    }
+    return v;
+  })();
+  if (profile.share === undefined) profile.share = true; // 預設公開，可以取消
+  const starOf = kind => (kind === 'thanks' ? E.starT : E.starB) || 0;
+  // 選的那則是空的，就用第一則有寫的
+  const pickOf = kind => {
+    const arr = E[kind].map(s => (s || '').trim());
+    return arr[starOf(kind)] || arr.find(Boolean) || '';
+  };
+  function renderShare() {
+    const isToday = cur === today();
+    $('#shareBox').hidden = !isToday;
+    $('#shareWall').checked = !!profile.share;
+    document.querySelectorAll('.star').forEach(b => {
+      b.hidden = !isToday || !profile.share;
+      const arr = E[b.dataset.star].map(s => (s || '').trim());
+      const eff = arr[starOf(b.dataset.star)] ? starOf(b.dataset.star) : arr.findIndex(Boolean);
+      b.classList.toggle('on', +b.dataset.i === eff);
+    });
+  }
+  function wallMsg(text, warn) { const el = $('#wallStatus'); el.textContent = text; el.classList.toggle('warn', !!warn); }
+
+  let pubT = 0;
+  function schedulePublish(now) {
+    clearTimeout(pubT);
+    if (cur !== today()) return;
+    pubT = setTimeout(publish, now ? 0 : 2000);
+  }
+  async function publish() {
+    if (cur !== today()) return;
+    const body = { vid, day: today(), thanks: profile.share ? pickOf('thanks') : '', bless: profile.share ? pickOf('bless') : '' };
+    const sig = JSON.stringify(body);
+    const last = load('gb_wall_sent', {});
+    if (last.sig === sig) { if (profile.share && (body.thanks || body.bless)) wallMsg(last.msg || '✓ 已放上今天的感恩牆'); return; }
+    try {
+      const r = await fetch('/api/wall', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: sig });
+      const d = await r.json();
+      if (!r.ok) throw 0;
+      let msg = '', warn = false;
+      if (d.reason) { msg = `有一則沒有放上感恩牆：${d.reason}`; warn = true; }
+      else if (!profile.share) msg = '不放上感恩牆，只存在這支手機';
+      else if (d.thanks === 'ok' || d.bless === 'ok') msg = '✓ 已放上今天的感恩牆（匿名）';
+      wallMsg(msg, warn);
+      if (d.ok) store('gb_wall_sent', { sig, msg });
+    } catch { wallMsg('網路不穩，等一下會再試著放上感恩牆', true); }
+  }
+  $('#shareWall').addEventListener('change', ev => {
+    profile.share = ev.target.checked; store(PKEY, profile);
+    renderShare(); schedulePublish(true);
+  });
+
+  const ago = iso => {
+    const m = Math.floor((Date.now() - new Date(iso)) / 60000);
+    return m < 1 ? '剛剛' : m < 60 ? `${m} 分鐘前` : `${Math.floor(m / 60)} 小時前`;
+  };
+  async function loadWall() {
+    $('#wallInfo').textContent = '讀取中……';
+    try {
+      const r = await fetch('/api/wall');
+      const d = await r.json();
+      if (!r.ok) throw 0;
+      $('#wallInfo').textContent = d.people
+        ? `今天已經有 ${d.people} 位朋友一起寫，顯示最新的 ${Math.max(d.thanks.length, d.bless.length)} 則（不顯示名字）`
+        : '今天還沒有人放上感恩牆，寫下你的第一則吧！';
+      for (const [kind, id] of [['thanks', '#wallThanks'], ['bless', '#wallBless']]) {
+        const ul = $(id); ul.innerHTML = '';
+        if (!d[kind].length) { const li = document.createElement('li'); li.className = 'empty'; li.textContent = '還沒有'; ul.appendChild(li); continue; }
+        d[kind].forEach(p => {
+          const li = document.createElement('li');
+          const s = document.createElement('span'); s.textContent = p.body;
+          const t = document.createElement('small'); t.textContent = ago(p.at);
+          li.append(s, t); ul.appendChild(li);
+        });
+      }
+    } catch { $('#wallInfo').textContent = '暫時讀不到感恩牆，請稍後按「重新整理」'; }
+  }
+  $('#wallRefresh').addEventListener('click', loadWall);
 
   // ---------- 表單 ----------
   function buildRows(kind) {
@@ -52,6 +139,7 @@
       row.className = 'row';
       row.innerHTML = `<span class="num">${i + 1}</span>
         <input maxlength="40" placeholder="${word}……" data-kind="${kind}" data-i="${i}">
+        <button class="icon-btn star" title="選這則放上感恩牆" data-star="${kind}" data-i="${i}">★</button>
         <button class="icon-btn" title="給我靈感" data-idea="${kind}" data-i="${i}">💡</button>`;
       box.appendChild(row);
     }
@@ -64,6 +152,7 @@
     $('#editBanner').hidden = isToday;
     if (!isToday) { const d = parseDate(cur); $('#editDate').textContent = `${d.getMonth() + 1}/${d.getDate()}（${'日一二三四五六'[d.getDay()]}）`; }
     renderPickers();
+    renderShare();
     schedulePreview();
   }
 
@@ -74,7 +163,7 @@
 
   document.addEventListener('input', ev => {
     const t = ev.target;
-    if (t.dataset.kind) { E[t.dataset.kind][t.dataset.i] = t.value; commit(); }
+    if (t.dataset.kind) { E[t.dataset.kind][t.dataset.i] = t.value; renderShare(); commit(); }
     else if (t.id === 'name') { E.name = t.value.trim(); profile.name = E.name; store(PKEY, profile); commit(); }
     else if (t.id === 'suffix') { E.suffix = t.value; profile.suffix = t.value; store(PKEY, profile); commit(); }
   });
@@ -82,11 +171,17 @@
   document.addEventListener('click', ev => {
     const b = ev.target.closest('button');
     if (!b) return;
-    if (b.dataset.idea) {
+    if (b.dataset.star) {
+      const kind = b.dataset.star, i = +b.dataset.i;
+      if (!(E[kind][i] || '').trim()) return toast('這一行還沒寫，先寫好再按 ★');
+      if (kind === 'thanks') E.starT = i; else E.starB = i;
+      renderShare(); commit();
+      toast(`已選第 ${i + 1} 則放上感恩牆`);
+    } else if (b.dataset.idea) {
       const kind = b.dataset.idea, i = +b.dataset.i;
       E[kind][i] = pickIdea(kind, E[kind]);
       document.querySelector(`.row input[data-kind="${kind}"][data-i="${i}"]`).value = E[kind][i];
-      commit();
+      renderShare(); commit();
     } else if (b.dataset.fill) {
       const kind = b.dataset.fill;
       let n = 0;
@@ -332,6 +427,7 @@
     $('#cal').innerHTML = html;
     $('#nextMonth').disabled = new Date(y, m + 1, 1) > new Date();
   }
+  document.querySelector('.tab[data-tab="history"]').addEventListener('click', loadWall);
   $('#cal').addEventListener('click', ev => {
     const b = ev.target.closest('button[data-date]');
     if (!b) return;
@@ -378,6 +474,7 @@
   // ---------- 開始 ----------
   buildRows('thanks'); buildRows('bless');
   fillForm();
+  if (hasContent(E)) schedulePublish();
   if (document.fonts) document.fonts.ready.then(schedulePreview);
   // 半夜跨日後回到頁面，自動換成新的一天
   document.addEventListener('visibilitychange', () => {
