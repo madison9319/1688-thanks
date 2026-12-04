@@ -8,6 +8,18 @@
 <meta property="og:title" content="每日感恩祝福卡">
 <meta property="og:description" content="每天 5 件感恩＋5 件祝福，一鍵做成圖卡分享給親友。免費、不用註冊。">
 <meta name="theme-color" content="#f2efe6">
+<script>
+// 從 LINE 點開時，LINE 自己的瀏覽器不能分享圖片 → 加上 LINE 官方參數，自動改用手機的瀏覽器開啟
+(function () {
+  try {
+    if (/ Line\//.test(navigator.userAgent) && !/[?&]openExternalBrowser=1/.test(location.search)) {
+      var u = new URL(location.href);
+      u.searchParams.set('openExternalBrowser', '1');
+      location.replace(u.toString());
+    }
+  } catch (e) {}
+})();
+</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=LXGW+WenKai+TC&display=swap" rel="stylesheet">
@@ -116,6 +128,15 @@
     <div class="actions">
       <button id="shareBtn" class="big">📤 分享給朋友</button>
       <button id="downloadBtn" class="big ghost">⬇️ 存到手機</button>
+      <button id="lineTextBtn" class="big ghost">💬 用 LINE 傳文字版</button>
+    </div>
+    <div id="shareHelp" class="help" hidden>
+      <b>這個瀏覽器不能直接分享圖片，請這樣傳：</b>
+      <ol>
+        <li>按上面「⬇️ 存到手機」（或長按圖片儲存）</li>
+        <li>打開 LINE，進到要傳的聊天室或群組</li>
+        <li>按左下角的「＋」或圖片圖示，選剛存的卡片傳出去</li>
+      </ol>
     </div>
   </div>
 </div>

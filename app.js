@@ -239,14 +239,22 @@
     if (img.src) URL.revokeObjectURL(img.src);
     img.src = URL.createObjectURL(lastBlob);
     const file = new File([lastBlob], fileName(), { type: 'image/png' });
-    $('#shareBtn').hidden = !(navigator.canShare && navigator.canShare({ files: [file] }));
+    const canShare = !!(navigator.canShare && navigator.canShare({ files: [file] }));
+    $('#shareBtn').hidden = !canShare;
+    $('#shareHelp').hidden = canShare;
     $('#modal').hidden = false;
+  });
+  $('#lineTextBtn').addEventListener('click', () => {
+    // LINE 官方分享網址：會打開 LINE 讓使用者選要傳給誰
+    location.href = 'https://line.me/R/share?text=' + encodeURIComponent(textVersion(E));
   });
   $('#closeModal').addEventListener('click', () => { $('#modal').hidden = true; });
   $('#modal').addEventListener('click', ev => { if (ev.target.id === 'modal') $('#modal').hidden = true; });
   $('#shareBtn').addEventListener('click', async () => {
     try { await navigator.share({ files: [new File([lastBlob], fileName(), { type: 'image/png' })] }); }
-    catch (err) { if (err.name !== 'AbortError') toast('這個瀏覽器不能直接分享，請長按圖片儲存'); }
+    catch (err) {
+      if (err.name !== 'AbortError') { $('#shareHelp').hidden = false; toast('沒辦法直接分享，請照下面的步驟傳'); }
+    }
   });
   $('#downloadBtn').addEventListener('click', () => {
     const a = document.createElement('a');
