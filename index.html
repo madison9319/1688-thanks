@@ -107,7 +107,7 @@
     <div class="sec-head" style="margin-top:0">
       <h2>💌 祝福交換</h2>
     </div>
-    <p class="hint" style="margin-top:4px">寫一句祝福送給一位不認識的朋友，同時收到一封別人寫給你的祝福。每天可以交換一次，全部匿名。</p>
+    <p class="hint" style="margin-top:4px">寫一句祝福送給一位不認識的朋友，同時收到 3 封別人寫給你的祝福。每天可以交換一次，全部匿名。</p>
 
     <div id="lxWrite">
       <textarea id="lxText" maxlength="100" rows="3" placeholder="寫一句祝福，送給一位不認識的朋友……"></textarea>
@@ -115,22 +115,15 @@
         <button class="mini" id="lxIdea">💡 給我靈感</button>
         <span class="hint" id="lxCount" style="margin:0">0 / 100</span>
       </div>
-      <button class="big" id="lxSend">💌 投進信箱，換一封祝福</button>
+      <button class="big" id="lxSend">💌 投進信箱，換 3 封祝福</button>
     </div>
 
     <div id="lxFly" class="lx-fly" hidden><div class="env">✉️</div><p>祝福寄出中……</p></div>
 
     <div id="lxGot" hidden>
-      <div id="lxClosed" class="lx-closed">
-        <div class="env big-env">✉️</div>
-        <p><b>你收到一封祝福！</b><br>點信封打開</p>
-      </div>
-      <div id="lxOpen" class="lx-paper" hidden>
-        <div class="lx-from">一位朋友寫給你：</div>
-        <div id="lxBody" class="lx-body"></div>
-        <button class="big" id="lxThank">❤️ 謝謝你</button>
-        <p id="lxThanked" class="hint center" hidden>❤️ 已經把謝謝送給對方了</p>
-      </div>
+      <p class="lx-got-title"><b>你收到 3 封祝福！</b>點信封打開</p>
+      <div id="lxEnvs" class="lx-envs"></div>
+      <div id="lxPapers"></div>
       <p class="hint" id="lxMine"></p>
     </div>
 

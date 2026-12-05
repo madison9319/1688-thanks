@@ -48,19 +48,19 @@ const remote = {
   async addLetter(vid, day, body) {
     return (await sb('gt_letters', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ vid, day, body }) }))[0];
   },
-  async myReceipt(vid, day) {
-    return (await sb(`gt_receipts?select=letter_id,seed_idx,thanked,letter:gt_letters(body)&vid=eq.${enc(vid)}&day=eq.${day}`))[0] || null;
+  async myReceipts(vid, day) {
+    return sb(`gt_receipts?select=slot,letter_id,seed_idx,thanked,letter:gt_letters(body)&vid=eq.${enc(vid)}&day=eq.${day}&order=slot.asc`);
   },
   async receivedIds(vid) { return (await sb(`gt_receipts?select=letter_id&vid=eq.${enc(vid)}&letter_id=not.is.null`)).map(r => r.letter_id); },
   async candidates(vid, sinceIso) {
     return sb(`gt_letters?select=id,body,sent_count&hidden=eq.false&vid=neq.${enc(vid)}&created_at=gte.${enc(sinceIso)}&order=sent_count.asc,created_at.desc&limit=200`);
   },
-  async addReceipt(vid, day, letter, seedIdx) {
-    await sb('gt_receipts', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ vid, day, letter_id: letter ? letter.id : null, seed_idx: letter ? null : seedIdx }) });
+  async addReceipt(vid, day, slot, letter, seedIdx) {
+    await sb('gt_receipts', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ vid, day, slot, letter_id: letter ? letter.id : null, seed_idx: letter ? null : seedIdx }) });
     if (letter) await sb(`gt_letters?id=eq.${letter.id}`, { method: 'PATCH', body: JSON.stringify({ sent_count: (letter.sent_count || 0) + 1 }) });
   },
-  async thank(vid, day) {
-    const r = (await sb(`gt_receipts?vid=eq.${enc(vid)}&day=eq.${day}&thanked=eq.false`, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ thanked: true }) }))[0];
+  async thank(vid, day, slot) {
+    const r = (await sb(`gt_receipts?vid=eq.${enc(vid)}&day=eq.${day}&slot=eq.${Number(slot)}&thanked=eq.false`, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ thanked: true }) }))[0];
     if (r && r.letter_id) {
       const l = (await sb(`gt_letters?select=thanks&id=eq.${r.letter_id}`))[0];
       if (l) await sb(`gt_letters?id=eq.${r.letter_id}`, { method: 'PATCH', body: JSON.stringify({ thanks: l.thanks + 1 }) });
@@ -102,26 +102,27 @@ const local = {
     const l = { id: ++d.seq, vid, day, body, hidden: false, sent_count: 0, thanks: 0, created_at: new Date().toISOString() };
     d.letters.push(l); writeL(d); return l;
   },
-  async myReceipt(vid, day) {
-    const d = readL(), r = d.receipts.find(x => x.vid === vid && x.day === day);
-    if (!r) return null;
-    const l = d.letters.find(x => x.id === r.letter_id);
-    return { ...r, letter: l ? { body: l.body } : null };
+  async myReceipts(vid, day) {
+    const d = readL();
+    return d.receipts.filter(x => x.vid === vid && x.day === day).sort((a, b) => a.slot - b.slot).map(r => {
+      const l = d.letters.find(x => x.id === r.letter_id);
+      return { ...r, letter: l ? { body: l.body } : null };
+    });
   },
   async receivedIds(vid) { return readL().receipts.filter(x => x.vid === vid && x.letter_id).map(x => x.letter_id); },
   async candidates(vid, sinceIso) {
     return readL().letters.filter(x => !x.hidden && x.vid !== vid && x.created_at >= sinceIso)
       .sort((a, b) => a.sent_count - b.sent_count || b.created_at.localeCompare(a.created_at)).slice(0, 200);
   },
-  async addReceipt(vid, day, letter, seedIdx) {
+  async addReceipt(vid, day, slot, letter, seedIdx) {
     const d = readL();
-    if (d.receipts.some(x => x.vid === vid && x.day === day)) throw new Error('duplicate key');
-    d.receipts.push({ vid, day, letter_id: letter ? letter.id : null, seed_idx: letter ? null : seedIdx, thanked: false });
+    if (d.receipts.some(x => x.vid === vid && x.day === day && x.slot === slot)) throw new Error('duplicate key');
+    d.receipts.push({ vid, day, slot, letter_id: letter ? letter.id : null, seed_idx: letter ? null : seedIdx, thanked: false });
     if (letter) { const l = d.letters.find(x => x.id === letter.id); if (l) l.sent_count++; }
     writeL(d);
   },
-  async thank(vid, day) {
-    const d = readL(), r = d.receipts.find(x => x.vid === vid && x.day === day && !x.thanked);
+  async thank(vid, day, slot) {
+    const d = readL(), r = d.receipts.find(x => x.vid === vid && x.day === day && x.slot === Number(slot) && !x.thanked);
     if (!r) return false;
     r.thanked = true;
     const l = d.letters.find(x => x.id === r.letter_id); if (l) l.thanks++;

@@ -154,14 +154,7 @@
     $('#lxGot').hidden = !sent;
     if (sent) {
       $('#lxMine').textContent = `今天你寄出的祝福：「${d.sent}」　明天可以再交換一次 ✨`;
-      if (d.received) {
-        $('#lxBody').textContent = d.received.body;
-        const opened = localStorage.getItem('gb_lx_open') === d.day;
-        $('#lxClosed').hidden = opened;
-        $('#lxOpen').hidden = !opened;
-        $('#lxThank').hidden = d.received.thanked;
-        $('#lxThanked').hidden = !d.received.thanked;
-      } else { $('#lxClosed').hidden = true; $('#lxOpen').hidden = true; }
+      renderEnvelopes();
     }
     $('#lxStats').hidden = !d.letters;
     if (d.letters) $('#lxStats').textContent = `你寄出的 ${d.letters} 封祝福，已經送到 ${d.reached} 位朋友手上，收到 ${d.thanks} 個謝謝 ❤️`;
@@ -194,15 +187,39 @@
       await wait; $('#lxFly').hidden = true; $('#lxWrite').hidden = false; toast('網路不穩，請稍後再試');
     }
   });
-  $('#lxClosed').addEventListener('click', () => {
-    try { localStorage.setItem('gb_lx_open', LX ? LX.day : ''); } catch {}
-    $('#lxClosed').hidden = true; $('#lxOpen').hidden = false;
+  // 拆過哪幾封（存在手機）
+  const openedSlots = () => { const o = load('gb_lx_open', {}); return LX && o.day === LX.day && Array.isArray(o.slots) ? o.slots : []; };
+  function renderEnvelopes() {
+    const rec = (LX && LX.received) || [];
+    const opened = openedSlots();
+    $('#lxEnvs').innerHTML = rec.map((r, i) => `<button class="lx-env ${opened.includes(r.slot) ? 'opened' : 'closed'}" data-slot="${r.slot}">
+      <span class="env">${opened.includes(r.slot) ? '📭' : '✉️'}</span>第 ${i + 1} 封</button>`).join('');
+    const box = $('#lxPapers'); box.innerHTML = '';
+    rec.filter(r => opened.includes(r.slot)).forEach(r => {
+      const p = document.createElement('div');
+      p.className = 'lx-paper';
+      p.innerHTML = `<div class="lx-from">一位朋友寫給你：</div><div class="lx-body"></div>` +
+        (r.thanked ? '<p class="lx-thanked">❤️ 已經把謝謝送給對方了</p>' : `<button class="big lx-thank" data-slot="${r.slot}">❤️ 謝謝你</button>`);
+      p.querySelector('.lx-body').textContent = r.body;
+      box.appendChild(p);
+    });
+  }
+  $('#lxEnvs').addEventListener('click', ev => {
+    const b = ev.target.closest('.lx-env');
+    if (!b || !LX) return;
+    const slot = +b.dataset.slot, slots = openedSlots();
+    if (!slots.includes(slot)) store('gb_lx_open', { day: LX.day, slots: [...slots, slot] });
+    renderEnvelopes();
   });
-  $('#lxThank').addEventListener('click', async () => {
-    $('#lxThank').hidden = true; $('#lxThanked').hidden = false;
+  $('#lxPapers').addEventListener('click', async ev => {
+    const b = ev.target.closest('.lx-thank');
+    if (!b) return;
+    const slot = +b.dataset.slot;
+    const r = LX.received.find(x => x.slot === slot); if (r) r.thanked = true;
+    renderEnvelopes();
     try {
-      const r = await fetch('/api/letter', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ vid, action: 'thank' }) });
-      const d = await r.json();
+      const res = await fetch('/api/letter', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ vid, action: 'thank', slot }) });
+      const d = await res.json();
       if (d.ok) renderLetter(d);
     } catch {}
   });
