@@ -98,7 +98,14 @@ const ART = (() => {
     sans: { name: '一般黑體', family: '"PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif' },
   };
 
-  const mascotSvg = (m, d) => wrap((mascots[m] || mascots.stone).svg + ((decos[d] || decos.none).svg));
+  // 自己上傳的照片（只存在手機）：剪成圓形，裝飾一樣可以戴在上面
+  let photo = '';
+  const setPhoto = p => { photo = p || ''; };
+  const photoSvg = () =>
+    `<defs><clipPath id="pc"><circle cx="100" cy="110" r="68"/></clipPath></defs>` +
+    `<circle cx="100" cy="110" r="74" fill="#fff" stroke="#e4e0da" stroke-width="2"/>` +
+    `<image href="${photo}" x="32" y="42" width="136" height="136" preserveAspectRatio="xMidYMid slice" clip-path="url(#pc)"/>`;
+  const mascotSvg = (m, d) => wrap((m === 'photo' && photo ? photoSvg() : (mascots[m] || mascots.stone).svg) + ((decos[d] || decos.none).svg));
   const weatherSvg = w => wrap((weathers[w] || weathers.none).svg);
-  return { mascots, decos, weathers, themes, fonts, mascotSvg, weatherSvg, wrap };
+  return { mascots, decos, weathers, themes, fonts, mascotSvg, weatherSvg, wrap, setPhoto, getPhoto: () => photo, decoSvg: d => wrap((decos[d] || decos.none).svg) };
 })();

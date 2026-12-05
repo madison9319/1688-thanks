@@ -60,6 +60,8 @@ main { max-width: 560px; margin: 0 auto; padding: 0 14px 30px; }
 .opt { border: 2px solid var(--line); background: #fff; border-radius: 12px; padding: 6px 10px; font-size: 15px; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 64px; }
 .opt.on { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(224,122,95,.25); }
 .opt .thumb { width: 46px; height: 46px; display: block; }
+.photo-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.photo-tools .file-btn { cursor: pointer; display: inline-block; }
 .opt .swatch { width: 40px; height: 28px; border-radius: 6px; border: 1px solid #0002; }
 .style .field { margin-top: 14px; }
 

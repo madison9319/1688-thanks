@@ -25,7 +25,7 @@
   // 節日自動裝飾：12 月聖誕帽、1～2 月新年福
   const defaultDeco = s => { const m = parseDate(s).getMonth() + 1; return m === 12 ? 'santa' : (m <= 2 ? 'fu' : 'none'); };
   const blank = s => ({
-    name: profile.name, suffix: profile.suffix, mascot: profile.mascot, deco: defaultDeco(s),
+    name: profile.name, suffix: profile.suffix, mascot: profile.mascot, deco: profile.mascot === 'photo' ? 'none' : defaultDeco(s),
     theme: profile.theme, weather: 'sun', font: profile.font,
     thanks: Array(5).fill(''), bless: Array(5).fill(''), repent: Array(3).fill(''), vow: Array(3).fill(''), plan: '',
   });
@@ -294,12 +294,53 @@
     }
   });
 
+  // ---------- 自己的照片當頭像（只存在這支手機）----------
+  ART.setPhoto(localStorage.getItem('gb_photo') || '');
+  async function readPhoto(file) {
+    const url = URL.createObjectURL(file);
+    try {
+      const img = await new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = bad; i.src = url; });
+      const S = 360, side = Math.min(img.naturalWidth, img.naturalHeight);
+      const cv = document.createElement('canvas'); cv.width = cv.height = S;
+      const c = cv.getContext('2d');
+      c.fillStyle = '#fff'; c.fillRect(0, 0, S, S);
+      // 取中間的正方形（直的照片稍微偏上，臉比較不會被切到）
+      const sx = (img.naturalWidth - side) / 2, sy = img.naturalHeight > img.naturalWidth ? (img.naturalHeight - side) * 0.3 : 0;
+      c.drawImage(img, sx, sy, side, side, 0, 0, S, S);
+      return cv.toDataURL('image/jpeg', 0.85);
+    } finally { URL.revokeObjectURL(url); }
+  }
+  $('#photoFile').addEventListener('change', async ev => {
+    const f = ev.target.files[0]; ev.target.value = '';
+    if (!f) return;
+    try {
+      const p = await readPhoto(f);
+      localStorage.setItem('gb_photo', p);
+      ART.setPhoto(p);
+      E.mascot = 'photo'; E.deco = 'none';
+      profile.mascot = 'photo'; store(PKEY, profile);
+      renderPickers(); commit();
+      toast('已換成你的照片 😊');
+    } catch { toast('這張照片讀不出來，換一張試試'); }
+  });
+  $('#photoDel').addEventListener('click', () => {
+    localStorage.removeItem('gb_photo'); ART.setPhoto('');
+    if (E.mascot === 'photo') E.mascot = 'stone';
+    if (profile.mascot === 'photo') { profile.mascot = 'stone'; store(PKEY, profile); }
+    renderPickers(); commit();
+    toast('照片已刪除');
+  });
+
   // ---------- 樣式選擇 ----------
   function renderPickers() {
+    const hasPhoto = !!localStorage.getItem('gb_photo');
+    $('#photoDel').hidden = !hasPhoto;
+    $('#photoBtn').firstChild.textContent = hasPhoto ? '📷 換照片' : '📷 上傳我的照片';
     const opt = (k, v, inner, label) =>
       `<button class="opt ${E[k] === v ? 'on' : ''}" data-pick="${k}" data-val="${v}">${inner}<span>${label}</span></button>`;
     const svgThumb = svg => `<img class="thumb" alt="" src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}">`;
-    $('#pickMascot').innerHTML = Object.entries(ART.mascots).map(([k, m]) => opt('mascot', k, svgThumb(ART.mascotSvg(k, E.deco)), m.name)).join('');
+    $('#pickMascot').innerHTML = (hasPhoto ? opt('mascot', 'photo', svgThumb(ART.mascotSvg('photo', E.deco)), '我的照片') : '') +
+      Object.entries(ART.mascots).map(([k, m]) => opt('mascot', k, svgThumb(ART.mascotSvg(k, E.deco)), m.name)).join('');
     $('#pickDeco').innerHTML = Object.entries(ART.decos).map(([k, d]) => opt('deco', k, svgThumb(ART.mascotSvg(E.mascot, k)), d.name)).join('');
     $('#pickWeather').innerHTML = Object.entries(ART.weathers).map(([k, w]) => opt('weather', k, svgThumb(ART.weatherSvg(k)), w.name)).join('');
     $('#pickTheme').innerHTML = Object.entries(ART.themes).map(([k, t]) =>
@@ -376,8 +417,20 @@
     ctx.fillText(`${pad(d.getMonth() + 1)}.${pad(d.getDate())}`, 178, 200);
 
     // 天氣、頭像
-    const [wImg, mImg] = await Promise.all([svgImg(ART.weatherSvg(e.weather)), svgImg(ART.mascotSvg(e.mascot, e.deco))]);
+    const usePhoto = e.mascot === 'photo' && ART.getPhoto();
+    const [wImg, mImg, pImg] = await Promise.all([
+      svgImg(ART.weatherSvg(e.weather)),
+      svgImg(usePhoto ? ART.decoSvg(e.deco) : ART.mascotSvg(e.mascot, e.deco)),
+      usePhoto ? new Promise(r => { const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = ART.getPhoto(); }) : null,
+    ]);
     if (wImg && e.weather !== 'none') ctx.drawImage(wImg, 900, 100, 92, 92);
+    if (pImg) {
+      // 圓形照片直接畫（不包在 SVG 裡，iPhone 才能存圖）；位置對齊 200×200 頭像座標：圓心 (100,110)、半徑 68
+      const k = 280 / 200, cx = 400 + 100 * k, cy = 64 + 110 * k;
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(cx, cy, 74 * k, 0, 7); ctx.fill();
+      ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, 68 * k, 0, 7); ctx.clip();
+      ctx.drawImage(pImg, cx - 68 * k, cy - 68 * k, 136 * k, 136 * k); ctx.restore();
+    }
     if (mImg) ctx.drawImage(mImg, 400, 64, 280, 280);
 
     // 標題＋螢光筆
