@@ -411,7 +411,9 @@
     document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.dataset.tab === name));
     $('#write').hidden = name !== 'write';
     $('#history').hidden = name !== 'history';
+    $('#wall').hidden = name !== 'wall';
     if (name === 'history') renderHistory();
+    if (name === 'wall') loadWall();
     window.scrollTo(0, 0);
   }
   document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => {
@@ -450,7 +452,6 @@
     $('#cal').innerHTML = html;
     $('#nextMonth').disabled = new Date(y, m + 1, 1) > new Date();
   }
-  document.querySelector('.tab[data-tab="history"]').addEventListener('click', loadWall);
   $('#cal').addEventListener('click', ev => {
     const b = ev.target.closest('button[data-date]');
     if (!b) return;
