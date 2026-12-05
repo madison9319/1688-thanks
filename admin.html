@@ -13,6 +13,7 @@
   .adm-row .meta { font-size: 12px; color: var(--soft); }
   .tag { font-size: 12px; padding: 1px 8px; border-radius: 999px; background: #e8f1fb; color: #3a6fb0; white-space: nowrap; }
   .tag.b { background: #fde9ef; color: #b0476b; }
+  .tag.v { background: #fdf1d8; color: #a06a10; }
   .tag.r { background: #ece8f6; color: #6a55a3; }
   .bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
   .bar input[type=date] { padding: 7px 10px; border: 1.5px solid var(--line); border-radius: 10px; font-size: 16px; }
@@ -103,7 +104,7 @@
     d.rows.forEach(r => {
       const row = document.createElement('div');
       row.className = 'adm-row' + (r.hidden ? ' off' : '');
-      row.innerHTML = `<span class="tag ${r.kind === 'bless' ? 'b' : r.kind === 'repent' ? 'r' : ''}">${{ thanks: '感恩', bless: '祝福', repent: '懺悔' }[r.kind]}</span>
+      row.innerHTML = `<span class="tag ${r.kind === 'bless' ? 'b' : r.kind === 'repent' ? 'r' : r.kind === 'vow' ? 'v' : ''}">${{ thanks: '感恩', bless: '祝福', repent: '懺悔', vow: '發願' }[r.kind]}</span>
         <div class="txt"><div class="body"></div><div class="meta">${fmt(r.at)}・手機 ${r.who}</div></div>
         <button class="mini" data-act="${r.hidden ? 'show' : 'hide'}" data-id="${r.id}">${r.hidden ? '恢復' : '隱藏'}</button>
         <button class="mini" data-act="ban" data-id="${r.id}">封鎖</button>`;

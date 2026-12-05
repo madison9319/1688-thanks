@@ -3,10 +3,10 @@
   const $ = s => document.querySelector(s);
   const KEY = 'gb_entries', PKEY = 'gb_profile';
   const N = 5;
-  // 三個區：感恩 5 件、祝福 5 件、懺悔 3 件
-  const KINDS = [['thanks', '感恩', 5], ['bless', '祝福', 5], ['repent', '懺悔', 3]];
-  const LEN = { thanks: 5, bless: 5, repent: 3 };
-  const STAR = { thanks: 'starT', bless: 'starB', repent: 'starR' };
+  // 四個區：感恩 5 件、祝福 5 件、懺悔 3 件、發願 3 件（發願底下另有「行動方案」，只存手機）
+  const KINDS = [['thanks', '感恩', 5], ['bless', '祝福', 5], ['repent', '懺悔', 3], ['vow', '發願', 3]];
+  const LEN = { thanks: 5, bless: 5, repent: 3, vow: 3 };
+  const STAR = { thanks: 'starT', bless: 'starB', repent: 'starR', vow: 'starV' };
   const WEEK = ['Sun.', 'Mon.', 'Tue.', 'Wed.', 'Thu.', 'Fri.', 'Sat.'];
   const SITE_URL = 'https://1688-thanks.vercel.app';
   const KEYCAP =['1️⃣', '2️⃣', '3️⃣', '4️⃣', '5️⃣'];
@@ -27,7 +27,7 @@
   const blank = s => ({
     name: profile.name, suffix: profile.suffix, mascot: profile.mascot, deco: defaultDeco(s),
     theme: profile.theme, weather: 'sun', font: profile.font,
-    thanks: Array(5).fill(''), bless: Array(5).fill(''), repent: Array(3).fill(''),
+    thanks: Array(5).fill(''), bless: Array(5).fill(''), repent: Array(3).fill(''), vow: Array(3).fill(''), plan: '',
   });
   const fix = (arr, n) => Array.from({ length: n }, (_, i) => (arr && arr[i]) || '');
   const getEntry = s => {
@@ -35,7 +35,7 @@
     KINDS.forEach(([k, , n]) => { e[k] = fix(e[k], n); });
     return e;
   };
-  const hasContent = e => !!e && [...(e.thanks || []), ...(e.bless || []), ...(e.repent || [])].some(t => t && t.trim());
+  const hasContent = e => !!e && (KINDS.some(([k]) => (e[k] || []).some(t => t && t.trim())) || !!(e.plan || '').trim());
 
   let cur = today();
   let E = getEntry(cur);
@@ -98,7 +98,7 @@
     KINDS.forEach(([k]) => { body[k] = profile.share ? pickOf(k) : ''; });
     const sig = JSON.stringify(body);
     const last = load('gb_wall_sent', {});
-    if (last.sig === sig) { if (profile.share && (body.thanks || body.bless || body.repent)) wallMsg(last.msg || '✓ 已放上今天的感恩牆'); return; }
+    if (last.sig === sig) { if (profile.share && KINDS.some(([k]) => body[k])) wallMsg(last.msg || '✓ 已放上今天的感恩牆'); return; }
     try {
       const r = await fetch('/api/wall', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: sig });
       const d = await r.json();
@@ -106,7 +106,7 @@
       let msg = '', warn = false;
       if (d.reason) { msg = `有一則沒有放上感恩牆：${d.reason}`; warn = true; }
       else if (!profile.share) msg = '不放上感恩牆，只存在這支手機';
-      else if (d.thanks === 'ok' || d.bless === 'ok' || d.repent === 'ok') msg = '✓ 已放上今天的感恩牆（匿名）';
+      else if (KINDS.some(([k]) => d[k] === 'ok')) msg = '✓ 已放上今天的感恩牆（匿名）';
       wallMsg(msg, warn);
       if (d.ok) store('gb_wall_sent', { sig, msg });
     } catch { wallMsg('網路不穩，等一下會再試著放上感恩牆', true); }
@@ -129,7 +129,7 @@
       $('#wallInfo').textContent = d.people
         ? `今天已經有 ${d.people} 位朋友一起寫，顯示最新的 ${Math.max(...KINDS.map(([k]) => (d[k] || []).length))} 則（不顯示名字）`
         : '今天還沒有人放上感恩牆，寫下你的第一則吧！';
-      for (const [kind, id] of [['thanks', '#wallThanks'], ['bless', '#wallBless'], ['repent', '#wallRepent']]) {
+      for (const [kind, id] of [['thanks', '#wallThanks'], ['bless', '#wallBless'], ['repent', '#wallRepent'], ['vow', '#wallVow']]) {
         const ul = $(id); ul.innerHTML = '';
         d[kind] = d[kind] || [];
         if (!d[kind].length) { const li = document.createElement('li'); li.className = 'empty'; li.textContent = '還沒有'; ul.appendChild(li); continue; }
@@ -242,6 +242,8 @@
   function fillForm() {
     $('#name').value = E.name || '';
     $('#suffix').value = E.suffix || '';
+    $('#plan').value = E.plan || '';
+    $('#planCount').textContent = `${(E.plan || '').length} / 100`;
     document.querySelectorAll('.row input').forEach(inp => { inp.value = E[inp.dataset.kind][inp.dataset.i] || ''; });
     const isToday = cur === today();
     $('#editBanner').hidden = isToday;
@@ -260,6 +262,7 @@
     const t = ev.target;
     if (t.dataset.kind) { E[t.dataset.kind][t.dataset.i] = t.value; renderShare(); commit(); }
     else if (t.id === 'name') { E.name = t.value.trim(); profile.name = E.name; store(PKEY, profile); commit(); }
+    else if (t.id === 'plan') { E.plan = t.value; $('#planCount').textContent = `${t.value.length} / 100`; commit(); }
     else if (t.id === 'suffix') { E.suffix = t.value; profile.suffix = t.value; store(PKEY, profile); commit(); }
   });
 
@@ -339,7 +342,7 @@
     const title = titleOf(e);
     const all = KINDS.map(([k]) => items(e[k] || [])).flat().join('');
     if (font.web && document.fonts) {
-      try { await document.fonts.load(`40px "${font.web}"`, title + all + '感恩祝福懺悔'); } catch {}
+      try { await document.fonts.load(`40px "${font.web}"`, title + all + '感恩祝福懺悔發願'); } catch {}
     }
     const W = 1080, F = 42, LH = 66, TX = 168, MAXW = W - TX - 96;
     const ctx = cv.getContext('2d');

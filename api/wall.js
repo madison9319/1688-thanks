@@ -1,6 +1,6 @@
 // 今天大家的感恩牆
 // GET：讀今天的感恩、祝福（不顯示名字，也不回傳手機代號）
-// POST：把自己選的那一則放上牆（每人每天感恩、祝福、懺悔各 1 則；傳 null 代表撤下）
+// POST：把自己選的那一則放上牆（每人每天感恩、祝福、懺悔、發願各 1 則；傳 null 代表撤下）
 import { json, store, twToday, badReason } from './_db.js';
 
 const BASE = 20, MAX = 30; // 平常顯示 20 則；當天超過 20 位朋友寫，就顯示 30 則
@@ -11,7 +11,7 @@ export async function GET() {
     const people = new Set(rows.map(r => r.vid)).size;
     const limit = people > BASE ? MAX : BASE;
     const pick = kind => rows.filter(r => r.kind === kind).slice(0, limit).map(r => ({ body: r.body, at: r.created_at }));
-    return new Response(JSON.stringify({ day: twToday(), people, thanks: pick('thanks'), bless: pick('bless'), repent: pick('repent') }), {
+    return new Response(JSON.stringify({ day: twToday(), people, thanks: pick('thanks'), bless: pick('bless'), repent: pick('repent'), vow: pick('vow') }), {
       headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'public, max-age=0, s-maxage=15' },
     });
   } catch (e) {
@@ -33,7 +33,7 @@ export async function POST(request) {
     const s = store();
     if (await s.isBanned(b.vid)) return json({ ok: false, reason: '' });
     const result = {};
-    for (const kind of ['thanks', 'bless', 'repent']) {
+    for (const kind of ['thanks', 'bless', 'repent', 'vow']) {
       if (!(kind in b)) continue;
       const text = clean(b[kind]);
       if (!text) { await s.remove(b.vid, day, kind); result[kind] = 'removed'; continue; }
