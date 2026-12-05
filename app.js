@@ -144,6 +144,69 @@
   }
   $('#wallRefresh').addEventListener('click', loadWall);
 
+  // ---------- 祝福交換 ----------
+  let LX = null;
+  function renderLetter(d) {
+    LX = d;
+    const sent = !!d.sent;
+    $('#lxWrite').hidden = sent;
+    $('#lxFly').hidden = true;
+    $('#lxGot').hidden = !sent;
+    if (sent) {
+      $('#lxMine').textContent = `今天你寄出的祝福：「${d.sent}」　明天可以再交換一次 ✨`;
+      if (d.received) {
+        $('#lxBody').textContent = d.received.body;
+        const opened = localStorage.getItem('gb_lx_open') === d.day;
+        $('#lxClosed').hidden = opened;
+        $('#lxOpen').hidden = !opened;
+        $('#lxThank').hidden = d.received.thanked;
+        $('#lxThanked').hidden = !d.received.thanked;
+      } else { $('#lxClosed').hidden = true; $('#lxOpen').hidden = true; }
+    }
+    $('#lxStats').hidden = !d.letters;
+    if (d.letters) $('#lxStats').textContent = `你寄出的 ${d.letters} 封祝福，已經送到 ${d.reached} 位朋友手上，收到 ${d.thanks} 個謝謝 ❤️`;
+  }
+  async function loadLetter() {
+    try {
+      const r = await fetch('/api/letter?vid=' + vid);
+      const d = await r.json();
+      if (r.ok) renderLetter(d);
+    } catch {}
+  }
+  $('#lxText').addEventListener('input', () => { $('#lxCount').textContent = `${$('#lxText').value.length} / 100`; });
+  $('#lxIdea').addEventListener('click', () => {
+    const pool = PHRASES.letter || PHRASES.bless;
+    $('#lxText').value = pool[Math.floor(Math.random() * pool.length)];
+    $('#lxText').dispatchEvent(new Event('input'));
+  });
+  $('#lxSend').addEventListener('click', async () => {
+    const body = $('#lxText').value.trim();
+    if (!body) return toast('先寫一句祝福喔');
+    $('#lxWrite').hidden = true; $('#lxFly').hidden = false;
+    const wait = new Promise(r => setTimeout(r, 1400)); // 讓信封飛完
+    try {
+      const r = await fetch('/api/letter', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ vid, action: 'send', body }) });
+      const d = await r.json();
+      await wait;
+      if (d.sent) { $('#lxText').value = ''; renderLetter(d); if (d.reason) toast(d.reason); }
+      else { $('#lxFly').hidden = true; $('#lxWrite').hidden = false; toast(d.reason || '寄信失敗，請稍後再試'); }
+    } catch {
+      await wait; $('#lxFly').hidden = true; $('#lxWrite').hidden = false; toast('網路不穩，請稍後再試');
+    }
+  });
+  $('#lxClosed').addEventListener('click', () => {
+    try { localStorage.setItem('gb_lx_open', LX ? LX.day : ''); } catch {}
+    $('#lxClosed').hidden = true; $('#lxOpen').hidden = false;
+  });
+  $('#lxThank').addEventListener('click', async () => {
+    $('#lxThank').hidden = true; $('#lxThanked').hidden = false;
+    try {
+      const r = await fetch('/api/letter', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ vid, action: 'thank' }) });
+      const d = await r.json();
+      if (d.ok) renderLetter(d);
+    } catch {}
+  });
+
   // ---------- 表單 ----------
   function buildRows(kind) {
     const box = $('#' + kind + 'Rows');
@@ -413,7 +476,7 @@
     $('#history').hidden = name !== 'history';
     $('#wall').hidden = name !== 'wall';
     if (name === 'history') renderHistory();
-    if (name === 'wall') loadWall();
+    if (name === 'wall') { loadWall(); loadLetter(); }
     window.scrollTo(0, 0);
   }
   document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => {

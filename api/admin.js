@@ -33,6 +33,10 @@ export async function GET(request) {
   }
   const day =/^\d{4}-\d{2}-\d{2}$/.test(q.get('day') || '') ? q.get('day') : twToday();
   try {
+    if (q.get('view') === 'letters') {
+      const rows = await store().listLetters(day);
+      return json({ day, today: twToday(), rows: rows.map(r => ({ id: r.id, who: r.vid.slice(0, 6), body: r.body, hidden: r.hidden, sent: r.sent_count, thanks: r.thanks, at: r.created_at })) });
+    }
     const rows = await store().list(day, { withHidden: true });
     // 手機代號只給後台看前 6 碼，方便認出同一個人
     return json({ day, today: twToday(), rows: rows.map(r => ({ id: r.id, who: r.vid.slice(0, 6), kind: r.kind, body: r.body, hidden: r.hidden, at: r.created_at })) });
@@ -49,6 +53,13 @@ export async function POST(request) {
   try {
     const s = store();
     if (b.action === 'hide' || b.action === 'show') { await s.setHidden(b.id, b.action === 'hide'); return json({ ok: true }); }
+    if (b.action === 'lhide' || b.action === 'lshow') { await s.setLetterHidden(b.id, b.action === 'lhide'); return json({ ok: true }); }
+    if (b.action === 'lban') {
+      const row = (await s.listLetters(b.day || twToday())).find(r => r.id === Number(b.id));
+      if (!row) return json({ ok: false }, 404);
+      await s.ban(row.vid);
+      return json({ ok: true });
+    }
     if (b.action === 'ban') {
       const rows = await s.list(b.day || twToday(), { withHidden: true });
       const row = rows.find(r => r.id === Number(b.id));

@@ -42,8 +42,18 @@
   </div>
   <nav class="tabs" id="admTabs" hidden>
     <button class="tab on" data-v="stats">📊 使用流量</button>
-    <button class="tab" data-v="wall">🌿 感恩牆管理</button>
+    <button class="tab" data-v="wall">🌿 感恩牆</button>
+    <button class="tab" data-v="letters">💌 祝福交換</button>
   </nav>
+  <div id="lettersBox" hidden>
+    <p class="hint" style="margin:0 0 10px">大家寄出的祝福信。隱藏後不會再被抽到；封鎖後那支手機不能再寄信、上牆</p>
+    <div class="bar">
+      <input type="date" id="lday">
+      <button class="mini" id="lreload">重新整理</button>
+      <span class="hint" id="lsummary" style="margin:0"></span>
+    </div>
+    <div id="llist"></div>
+  </div>
   <div id="statsBox" hidden>
     <div class="bar"><b>今天</b><span class="hint" id="statToday" style="margin:0"></span><button class="mini" id="statReload" style="margin-left:auto">重新整理</button></div>
     <div class="tiles" id="tiles"></div>
@@ -121,7 +131,9 @@
     document.querySelectorAll('#admTabs .tab').forEach(t => t.classList.toggle('on', t.dataset.v === v));
     $('#statsBox').hidden = v !== 'stats';
     $('#mainBox').hidden = v !== 'wall';
+    $('#lettersBox').hidden = v !== 'letters';
     if (v === 'stats') loadStats();
+    if (v === 'letters') loadLetters().catch(e => toast(e.message));
   }
   document.querySelectorAll('#admTabs .tab').forEach(t => t.addEventListener('click', () => showView(t.dataset.v)));
   $('#statReload').addEventListener('click', () => loadStats());
@@ -146,6 +158,34 @@
     $('#tbl').innerHTML = '<tr><th>日期</th><th>進站人數</th><th>進站次數</th><th>寫卡人數</th><th>做圖卡</th><th>分享次數</th><th>分享圖</th><th>存圖</th><th>複製</th><th>LINE</th></tr>' +
       d.days.map(r => `<tr class="${r.opens ? '' : 'zero'}"><td>${+r.day.slice(5, 7)}/${+r.day.slice(8)}（${wd(r.day)}）</td><td>${r.visitors}</td><td>${r.opens}</td><td>${r.writers}</td><td>${r.cards}</td><td><b>${shareSum(r)}</b></td><td>${r.shares}</td><td>${r.downloads}</td><td>${r.copies}</td><td>${r.linetexts}</td></tr>`).join('');
   }
+  async function loadLetters() {
+    const d = await api('GET', '?view=letters' + ($('#lday').value ? '&day=' + $('#lday').value : ''));
+    if (!$('#lday').value) $('#lday').value = d.day;
+    $('#lday').max = d.today;
+    const hid = d.rows.filter(r => r.hidden).length;
+    $('#lsummary').textContent = `${d.rows.length} 封${hid ? `（已隱藏 ${hid}）` : ''}`;
+    const list = $('#llist'); list.innerHTML = '';
+    if (!d.rows.length) list.innerHTML = '<p class="hint center">這天沒有人寄祝福</p>';
+    d.rows.forEach(r => {
+      const row = document.createElement('div');
+      row.className = 'adm-row' + (r.hidden ? ' off' : '');
+      row.innerHTML = `<span class="tag b">💌</span>
+        <div class="txt"><div class="body"></div><div class="meta">${fmt(r.at)}・手機 ${r.who}・被 ${r.sent} 人收到・${r.thanks} 個謝謝</div></div>
+        <button class="mini" data-lact="${r.hidden ? 'lshow' : 'lhide'}" data-id="${r.id}">${r.hidden ? '恢復' : '隱藏'}</button>
+        <button class="mini" data-lact="lban" data-id="${r.id}">封鎖</button>`;
+      row.querySelector('.body').textContent = r.body;
+      list.appendChild(row);
+    });
+  }
+  $('#lday').addEventListener('change', () => loadLetters().catch(e => toast(e.message)));
+  $('#lreload').addEventListener('click', () => loadLetters().catch(e => toast(e.message)));
+  $('#llist').addEventListener('click', async ev => {
+    const b = ev.target.closest('button[data-lact]');
+    if (!b) return;
+    if (b.dataset.lact === 'lban' && !confirm('封鎖這支手機？它寄過的信和上牆的內容會全部隱藏，以後也不能再寄。')) return;
+    try { await api('POST', '', { action: b.dataset.lact, id: +b.dataset.id, day: $('#lday').value }); await loadLetters(); toast('已更新'); }
+    catch (e) { toast(e.message); }
+  });
   if (pw) login();
 })();
 </script>

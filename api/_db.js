@@ -41,7 +41,35 @@ const remote = {
   async ban(vid) {
     await sb('gt_banned?on_conflict=vid', { method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' }, body: JSON.stringify({ vid }) });
     await sb(`gt_posts?vid=eq.${enc(vid)}`, { method: 'PATCH', body: JSON.stringify({ hidden: true }) });
+    await sb(`gt_letters?vid=eq.${enc(vid)}`, { method: 'PATCH', body: JSON.stringify({ hidden: true }) });
   },
+  // ----- 祝福交換 -----
+  async myLetter(vid, day) { return (await sb(`gt_letters?select=id,body&vid=eq.${enc(vid)}&day=eq.${day}`))[0] || null; },
+  async addLetter(vid, day, body) {
+    return (await sb('gt_letters', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ vid, day, body }) }))[0];
+  },
+  async myReceipt(vid, day) {
+    return (await sb(`gt_receipts?select=letter_id,seed_idx,thanked,letter:gt_letters(body)&vid=eq.${enc(vid)}&day=eq.${day}`))[0] || null;
+  },
+  async receivedIds(vid) { return (await sb(`gt_receipts?select=letter_id&vid=eq.${enc(vid)}&letter_id=not.is.null`)).map(r => r.letter_id); },
+  async candidates(vid, sinceIso) {
+    return sb(`gt_letters?select=id,body,sent_count&hidden=eq.false&vid=neq.${enc(vid)}&created_at=gte.${enc(sinceIso)}&order=sent_count.asc,created_at.desc&limit=200`);
+  },
+  async addReceipt(vid, day, letter, seedIdx) {
+    await sb('gt_receipts', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ vid, day, letter_id: letter ? letter.id : null, seed_idx: letter ? null : seedIdx }) });
+    if (letter) await sb(`gt_letters?id=eq.${letter.id}`, { method: 'PATCH', body: JSON.stringify({ sent_count: (letter.sent_count || 0) + 1 }) });
+  },
+  async thank(vid, day) {
+    const r = (await sb(`gt_receipts?vid=eq.${enc(vid)}&day=eq.${day}&thanked=eq.false`, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ thanked: true }) }))[0];
+    if (r && r.letter_id) {
+      const l = (await sb(`gt_letters?select=thanks&id=eq.${r.letter_id}`))[0];
+      if (l) await sb(`gt_letters?id=eq.${r.letter_id}`, { method: 'PATCH', body: JSON.stringify({ thanks: l.thanks + 1 }) });
+    }
+    return !!r;
+  },
+  async letterStats(vid) { return sb(`gt_letters?select=sent_count,thanks&vid=eq.${enc(vid)}`); },
+  async listLetters(day) { return sb(`gt_letters?select=id,vid,body,hidden,sent_count,thanks,created_at&day=eq.${day}&order=created_at.desc&limit=2000`); },
+  async setLetterHidden(id, hidden) { await sb(`gt_letters?id=eq.${Number(id)}`, { method: 'PATCH', body: JSON.stringify({ hidden }) }); },
   async logEvent(vid, day, type) {
     await sb('gt_events', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ vid, day, type }) });
   },
@@ -50,7 +78,7 @@ const remote = {
 
 // ---------- 本機測試用 ----------
 const FILE = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'local-data.json');
-const readL = () => { let d; try { d = JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch { d = { posts: [], banned: [], seq: 0 }; } d.events = d.events || []; return d; };
+const readL = () => { let d; try { d = JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch { d = { posts: [], banned: [], seq: 0 }; } d.events = d.events || []; d.letters = d.letters || []; d.receipts = d.receipts || []; return d; };
 const writeL = d => fs.writeFileSync(FILE, JSON.stringify(d, null, 1));
 const local = {
   async isBanned(vid) { return readL().banned.includes(vid); },
@@ -66,7 +94,42 @@ const local = {
     return readL().posts.filter(x => x.day === day && (withHidden || !x.hidden)).sort((a, b) => b.created_at.localeCompare(a.created_at));
   },
   async setHidden(id, hidden) { const d = readL(); const p = d.posts.find(x => x.id === Number(id)); if (p) p.hidden = hidden; writeL(d); },
-  async ban(vid) { const d = readL(); if (!d.banned.includes(vid)) d.banned.push(vid); d.posts.forEach(x => { if (x.vid === vid) x.hidden = true; }); writeL(d); },
+  async ban(vid) { const d = readL(); if (!d.banned.includes(vid)) d.banned.push(vid); [...d.posts, ...d.letters].forEach(x => { if (x.vid === vid) x.hidden = true; }); writeL(d); },
+  async myLetter(vid, day) { return readL().letters.find(x => x.vid === vid && x.day === day) || null; },
+  async addLetter(vid, day, body) {
+    const d = readL();
+    if (d.letters.some(x => x.vid === vid && x.day === day)) throw new Error('duplicate key');
+    const l = { id: ++d.seq, vid, day, body, hidden: false, sent_count: 0, thanks: 0, created_at: new Date().toISOString() };
+    d.letters.push(l); writeL(d); return l;
+  },
+  async myReceipt(vid, day) {
+    const d = readL(), r = d.receipts.find(x => x.vid === vid && x.day === day);
+    if (!r) return null;
+    const l = d.letters.find(x => x.id === r.letter_id);
+    return { ...r, letter: l ? { body: l.body } : null };
+  },
+  async receivedIds(vid) { return readL().receipts.filter(x => x.vid === vid && x.letter_id).map(x => x.letter_id); },
+  async candidates(vid, sinceIso) {
+    return readL().letters.filter(x => !x.hidden && x.vid !== vid && x.created_at >= sinceIso)
+      .sort((a, b) => a.sent_count - b.sent_count || b.created_at.localeCompare(a.created_at)).slice(0, 200);
+  },
+  async addReceipt(vid, day, letter, seedIdx) {
+    const d = readL();
+    if (d.receipts.some(x => x.vid === vid && x.day === day)) throw new Error('duplicate key');
+    d.receipts.push({ vid, day, letter_id: letter ? letter.id : null, seed_idx: letter ? null : seedIdx, thanked: false });
+    if (letter) { const l = d.letters.find(x => x.id === letter.id); if (l) l.sent_count++; }
+    writeL(d);
+  },
+  async thank(vid, day) {
+    const d = readL(), r = d.receipts.find(x => x.vid === vid && x.day === day && !x.thanked);
+    if (!r) return false;
+    r.thanked = true;
+    const l = d.letters.find(x => x.id === r.letter_id); if (l) l.thanks++;
+    writeL(d); return true;
+  },
+  async letterStats(vid) { return readL().letters.filter(x => x.vid === vid); },
+  async listLetters(day) { return readL().letters.filter(x => x.day === day).sort((a, b) => b.created_at.localeCompare(a.created_at)); },
+  async setLetterHidden(id, hidden) { const d = readL(); const l = d.letters.find(x => x.id === Number(id)); if (l) l.hidden = hidden; writeL(d); },
   async logEvent(vid, day, type) { const d = readL(); d.events.push({ vid, day, type }); writeL(d); },
   // 跟 SQL 的 gt_daily 算法一樣
   async daily(days) {
