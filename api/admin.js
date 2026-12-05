@@ -13,7 +13,25 @@ const deny = async () => { await new Promise(r => setTimeout(r, 800)); return js
 export async function GET(request) {
   if (!okPassword(request.headers.get('x-admin-password'))) return deny();
   const q = new URL(request.url).searchParams;
-  const day = /^\d{4}-\d{2}-\d{2}$/.test(q.get('day') || '') ? q.get('day') : twToday();
+  if (q.get('view') === 'stats') {
+    try {
+      // 最近 30 天，沒有紀錄的日子補 0
+      const rows = await store().daily(30);
+      const by = Object.fromEntries(rows.map(r => [String(r.day).slice(0, 10), r]));
+      const t = Date.parse(twToday());
+      const days = Array.from({ length: 30 }, (_, i) => {
+        const d = new Date(t - i * 864e5).toISOString().slice(0, 10);
+        const r = by[d] || {};
+        const n = k => Number(r[k]) || 0;
+        return { day: d, visitors: n('visitors'), opens: n('opens'), writers: n('writers'), cards: n('cards'), shares: n('shares'), downloads: n('downloads'), copies: n('copies'), linetexts: n('linetexts') };
+      });
+      return json({ today: twToday(), days });
+    } catch (e) {
+      console.error(e);
+      return json({ error: '讀取失敗' }, 500);
+    }
+  }
+  const day =/^\d{4}-\d{2}-\d{2}$/.test(q.get('day') || '') ? q.get('day') : twToday();
   try {
     const rows = await store().list(day, { withHidden: true });
     // 手機代號只給後台看前 6 碼，方便認出同一個人

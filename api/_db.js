@@ -42,11 +42,15 @@ const remote = {
     await sb('gt_banned?on_conflict=vid', { method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' }, body: JSON.stringify({ vid }) });
     await sb(`gt_posts?vid=eq.${enc(vid)}`, { method: 'PATCH', body: JSON.stringify({ hidden: true }) });
   },
+  async logEvent(vid, day, type) {
+    await sb('gt_events', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ vid, day, type }) });
+  },
+  async daily(days) { return sb('rpc/gt_daily', { method: 'POST', body: JSON.stringify({ p_days: days }) }); },
 };
 
 // ---------- 本機測試用 ----------
 const FILE = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'local-data.json');
-const readL = () => { try { return JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch { return { posts: [], banned: [], seq: 0 }; } };
+const readL = () => { let d; try { d = JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch { d = { posts: [], banned: [], seq: 0 }; } d.events = d.events || []; return d; };
 const writeL = d => fs.writeFileSync(FILE, JSON.stringify(d, null, 1));
 const local = {
   async isBanned(vid) { return readL().banned.includes(vid); },
@@ -63,6 +67,22 @@ const local = {
   },
   async setHidden(id, hidden) { const d = readL(); const p = d.posts.find(x => x.id === Number(id)); if (p) p.hidden = hidden; writeL(d); },
   async ban(vid) { const d = readL(); if (!d.banned.includes(vid)) d.banned.push(vid); d.posts.forEach(x => { if (x.vid === vid) x.hidden = true; }); writeL(d); },
+  async logEvent(vid, day, type) { const d = readL(); d.events.push({ vid, day, type }); writeL(d); },
+  // 跟 SQL 的 gt_daily 算法一樣
+  async daily(days) {
+    const from = new Date(Date.parse(twToday()) - days * 864e5).toISOString().slice(0, 10);
+    const by = {};
+    for (const e of readL().events) {
+      if (e.day <= from) continue;
+      const r = by[e.day] ||= { day: e.day, v: new Set(), w: new Set(), opens: 0, cards: 0, shares: 0, downloads: 0, copies: 0, linetexts: 0 };
+      if (e.type === 'open') { r.v.add(e.vid); r.opens++; }
+      if (e.type === 'write') r.w.add(e.vid);
+      const k = { card: 'cards', share: 'shares', download: 'downloads', copy: 'copies', linetext: 'linetexts' }[e.type];
+      if (k) r[k]++;
+    }
+    return Object.values(by).sort((a, b) => b.day.localeCompare(a.day))
+      .map(({ v, w, ...r }) => ({ ...r, visitors: v.size, writers: w.size }));
+  },
 };
 
 export const store = () => (process.env.LOCAL_STORE === '1' ? local : remote);

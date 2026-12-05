@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>感恩牆管理</title>
+<title>感恩祝福卡後台</title>
 <link rel="stylesheet" href="style.css">
 <style>
   .adm-row { display: flex; gap: 8px; align-items: center; background: #fff; border: 1.5px solid var(--line); border-radius: 12px; padding: 8px 10px; margin-bottom: 8px; }
@@ -16,17 +16,49 @@
   .tag.r { background: #ece8f6; color: #6a55a3; }
   .bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
   .bar input[type=date] { padding: 7px 10px; border: 1.5px solid var(--line); border-radius: 10px; font-size: 16px; }
+  .tiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 14px; }
+  @media (min-width: 520px) { .tiles { grid-template-columns: repeat(4, 1fr); } }
+  .tiles .stat small { display: block; font-size: 12px; color: var(--soft); margin-top: 2px; }
+  .chart { display: flex; align-items: flex-end; gap: 3px; height: 130px; padding-top: 18px; }
+  .chart .col { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; min-width: 0; }
+  .chart .b { width: 100%; background: linear-gradient(#f3a58e, var(--accent)); border-radius: 4px 4px 0 0; min-height: 2px; position: relative; }
+  .chart .b span { position: absolute; top: -16px; left: 50%; transform: translateX(-50%); font-size: 10px; color: var(--soft); font-family: Arial, sans-serif; }
+  .chart .lb { font-size: 9px; color: var(--soft); margin-top: 3px; font-family: Arial, sans-serif; white-space: nowrap; }
+  .tbl-wrap { overflow-x: auto; }
+  table.st { border-collapse: collapse; width: 100%; font-size: 14px; font-family: Arial, "Microsoft JhengHei", sans-serif; white-space: nowrap; }
+  table.st th, table.st td { padding: 7px 8px; border-bottom: 1px solid var(--line); text-align: right; }
+  table.st th { color: var(--soft); font-weight: normal; background: #faf7f0; position: sticky; top: 0; }
+  table.st td:first-child, table.st th:first-child { text-align: left; }
+  table.st tr.zero td { color: #c3bdb2; }
 </style>
 </head>
 <body>
-<header class="top"><h1>感恩牆管理</h1><p>隱藏不適當的內容；封鎖後，那支手機以後不能再上牆</p></header>
+<header class="top"><h1>感恩祝福卡後台</h1><p>使用流量・感恩牆管理</p></header>
 <main>
   <div class="panel" id="loginBox">
     <label class="field">管理密碼<input type="password" id="pw" autocomplete="current-password"></label>
     <div class="actions" style="margin-top:12px"><button class="big" id="loginBtn">登入</button></div>
     <p class="hint" id="loginMsg"></p>
   </div>
+  <nav class="tabs" id="admTabs" hidden>
+    <button class="tab on" data-v="stats">📊 使用流量</button>
+    <button class="tab" data-v="wall">🌿 感恩牆管理</button>
+  </nav>
+  <div id="statsBox" hidden>
+    <div class="bar"><b>今天</b><span class="hint" id="statToday" style="margin:0"></span><button class="mini" id="statReload" style="margin-left:auto">重新整理</button></div>
+    <div class="tiles" id="tiles"></div>
+    <div class="panel">
+      <h2 style="font-size:17px">最近 30 天進站人數</h2>
+      <div class="chart" id="chart"></div>
+    </div>
+    <div class="panel">
+      <h2 style="font-size:17px;margin-bottom:8px">每天明細</h2>
+      <div class="tbl-wrap"><table class="st" id="tbl"></table></div>
+      <p class="hint">人數：同一支手機一天算 1 位。分享次數＝分享圖片＋存圖＋複製文字＋LINE 傳文字。</p>
+    </div>
+  </div>
   <div id="mainBox" hidden>
+    <p class="hint" style="margin:0 0 10px">隱藏不適當的內容；封鎖後，那支手機以後不能再上牆</p>
     <div class="bar">
       <input type="date" id="day">
       <button class="mini" id="reload">重新整理</button>
@@ -71,7 +103,7 @@
   }
   async function login() {
     pw = $('#pw').value || pw;
-    try { await load(); sessionStorage.setItem('gt_admin', pw); $('#loginBox').hidden = true; $('#mainBox').hidden = false; }
+    try { await load(); sessionStorage.setItem('gt_admin', pw); $('#loginBox').hidden = true; $('#admTabs').hidden = false; showView('stats'); }
     catch (e) { $('#loginMsg').textContent = e.message; }
   }
   $('#loginBtn').addEventListener('click', login);
@@ -85,6 +117,35 @@
     try { await api('POST', '', { action: b.dataset.act, id: +b.dataset.id, day: $('#day').value }); await load(); toast('已更新'); }
     catch (e) { toast(e.message); }
   });
+  function showView(v) {
+    document.querySelectorAll('#admTabs .tab').forEach(t => t.classList.toggle('on', t.dataset.v === v));
+    $('#statsBox').hidden = v !== 'stats';
+    $('#mainBox').hidden = v !== 'wall';
+    if (v === 'stats') loadStats();
+  }
+  document.querySelectorAll('#admTabs .tab').forEach(t => t.addEventListener('click', () => showView(t.dataset.v)));
+  $('#statReload').addEventListener('click', () => loadStats());
+
+  const shareSum = r => r.shares + r.downloads + r.copies + r.linetexts;
+  async function loadStats() {
+    let d;
+    try { d = await api('GET', '?view=stats'); }
+    catch (e) { $('#tiles').innerHTML = `<p class="hint">${e.message}</p>`; return; }
+    const t = d.days[0];
+    $('#statToday').textContent = d.today;
+    const tile = (n, label, sub) => `<div class="stat"><b>${n}</b><span>${label}</span>${sub ? `<small>${sub}</small>` : ''}</div>`;
+    $('#tiles').innerHTML =
+      tile(t.visitors, '進站人數') + tile(t.opens, '進站次數') + tile(t.writers, '寫卡人數', `做圖卡 ${t.cards} 次`) +
+      tile(shareSum(t), '分享次數', `分享圖 ${t.shares}・存圖 ${t.downloads}・複製 ${t.copies}・LINE ${t.linetexts}`);
+    const days = [...d.days].reverse();
+    const max = Math.max(1, ...days.map(r => r.visitors));
+    $('#chart').innerHTML = days.map(r => `<div class="col" title="${r.day}：${r.visitors} 位">
+      <div class="b" style="height:${(r.visitors / max) * 100}%">${r.visitors ? `<span>${r.visitors}</span>` : ''}</div>
+      <div class="lb">${+r.day.slice(8)}</div></div>`).join('');
+    const wd = s => '日一二三四五六'[new Date(s + 'T00:00:00Z').getUTCDay()];
+    $('#tbl').innerHTML = '<tr><th>日期</th><th>進站人數</th><th>進站次數</th><th>寫卡人數</th><th>做圖卡</th><th>分享次數</th><th>分享圖</th><th>存圖</th><th>複製</th><th>LINE</th></tr>' +
+      d.days.map(r => `<tr class="${r.opens ? '' : 'zero'}"><td>${+r.day.slice(5, 7)}/${+r.day.slice(8)}（${wd(r.day)}）</td><td>${r.visitors}</td><td>${r.opens}</td><td>${r.writers}</td><td>${r.cards}</td><td><b>${shareSum(r)}</b></td><td>${r.shares}</td><td>${r.downloads}</td><td>${r.copies}</td><td>${r.linetexts}</td></tr>`).join('');
+  }
   if (pw) login();
 })();
 </script>

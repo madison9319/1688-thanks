@@ -45,6 +45,11 @@
     store(KEY, entries);
     schedulePreview();
     schedulePublish();
+    // 今天第一次寫內容，記一次「寫卡」
+    if (cur === today() && hasContent(E) && localStorage.getItem('gb_ev_write') !== cur) {
+      try { localStorage.setItem('gb_ev_write', cur); } catch {}
+      track('write');
+    }
   }
 
   // ---------- 感恩牆（匿名，每人每天感恩、祝福、懺悔各 1 則）----------
@@ -57,6 +62,10 @@
     }
     return v;
   })();
+  // 後台「使用流量」：只送手機代號和動作名稱，不送內容
+  function track(type) {
+    try { fetch('/api/log', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ vid, type }), keepalive: true }).catch(() => {}); } catch {}
+  }
   if (profile.share === undefined) profile.share = true; // 預設公開，可以取消
   const starOf = kind => E[STAR[kind]] || 0;
   // 選的那則是空的，就用第一則有寫的
@@ -347,9 +356,11 @@
     $('#shareBtn').hidden = !canShare;
     $('#shareHelp').hidden = canShare;
     $('#modal').hidden = false;
+    track('card');
   });
   $('#lineTextBtn').addEventListener('click', () => {
     // LINE 官方分享網址：會打開 LINE 讓使用者選要傳給誰
+    track('linetext');
     location.href = 'https://line.me/R/share?text=' + encodeURIComponent(textVersion(E));
   });
   $('#closeModal').addEventListener('click', () => { $('#modal').hidden = true; });
@@ -360,6 +371,7 @@
       // 圖片＋網址一起分享；有些手機帶文字會失敗，就只分享圖片
       try { await navigator.share({ files: [file], text: '🌿 一起來寫每日感恩祝福卡 ' + SITE_URL }); }
       catch (err) { if (err.name === 'AbortError') throw err; await navigator.share({ files: [file] }); }
+      track('share');
     } catch (err) {
       if (err.name !== 'AbortError') { $('#shareHelp').hidden = false; toast('沒辦法直接分享，請照下面的步驟傳'); }
     }
@@ -369,6 +381,7 @@
     a.href = $('#cardImg').src; a.download = fileName();
     document.body.appendChild(a); a.click(); a.remove();
     toast('已存檔；如果沒反應，請長按圖片儲存');
+    track('download');
   });
 
   function textVersion(e) {
@@ -390,6 +403,7 @@
       ta.select(); document.execCommand('copy'); ta.remove();
     }
     toast('已複製，可以貼到 LINE 了');
+    track('copy');
   });
 
   // ---------- 分頁 ----------
@@ -482,6 +496,7 @@
 
   // ---------- 開始 ----------
   KINDS.forEach(([k]) => buildRows(k));
+  track('open');
   fillForm();
   if (hasContent(E)) schedulePublish();
   if (document.fonts) document.fonts.ready.then(schedulePreview);
